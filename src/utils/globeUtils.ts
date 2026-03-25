@@ -91,17 +91,6 @@ export function getMarkerOpacity(heatLevel: number): number {
   return 1.0;
 }
 
-/**
- * Marker elevation above globe surface.
- * Hot dots "rise up" — they stand above cold ones when they overlap,
- * and cast a longer shadow that improves click targeting.
- */
-export function getMarkerAltitude(heatLevel: number, isPrimarySource?: boolean): number {
-  if (isPrimarySource) return 0.035;
-  if (heatLevel >= 75) return 0.020;
-  if (heatLevel >= 45) return 0.010;
-  return 0.004;
-}
 
 /**
  * Check if WebGL is available in the browser.

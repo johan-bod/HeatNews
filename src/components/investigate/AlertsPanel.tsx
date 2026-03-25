@@ -168,7 +168,6 @@ export default function AlertsPanel({ isPaid = false }: { isPaid?: boolean }) {
 
         {!isPaid && rules.length >= 3 && (
           <UpgradePrompt
-            feature="watch rules"
             limitReached="You've reached the free limit of 3 watch rules."
             className="mb-2"
           />

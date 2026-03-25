@@ -50,6 +50,17 @@ const NewsDemo = ({ articles, isLoading = false, selectedScale = 'all', onArticl
     return filtered.sort((a, b) => (b.heatLevel || 0) - (a.heatLevel || 0));
   }, [articles, activeTopics]);
 
+  // Precompute article-id → cluster map to avoid O(n×m) lookup in render loop
+  const articleClusterMap = useMemo(() => {
+    const map = new Map<string, (typeof clusters)[number]>();
+    if (clusters) {
+      for (const c of clusters) {
+        for (const a of c.articles) map.set(a.id, c);
+      }
+    }
+    return map;
+  }, [clusters]);
+
   const availableTopics = useMemo(() => {
     const topics = new Set<string>();
     articles.forEach(a => {
@@ -163,7 +174,7 @@ const NewsDemo = ({ articles, isLoading = false, selectedScale = 'all', onArticl
               </Card>
             ) : (
               sortedArticles.slice(0, visibleCount).map((article, index) => {
-                const articleCluster = clusters?.find(c => c.articles.some(a => a.id === article.id));
+                const articleCluster = articleClusterMap.get(article.id);
                 const isInCluster = !!(articleCluster && articleCluster.articles.length >= 2);
                 const handleCardClick = () => {
                   if (isInCluster) {

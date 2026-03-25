@@ -1,6 +1,13 @@
+export type BeatCategory = 'global-signal' | 'europe-france' | 'thematic' | 'wire';
+
 export interface QueryDefinition {
   id: string;
+  /** Short display name for the Beat Manager UI */
   label: string;
+  /** One-sentence description of what this beat surfaces */
+  description: string;
+  /** Grouping for the Beat Manager UI */
+  beatCategory: BeatCategory;
   scale: 'local' | 'regional' | 'national' | 'international';
   countries?: string[];
   languages?: string[];
@@ -10,277 +17,237 @@ export interface QueryDefinition {
   size?: number;
 }
 
-// --- Anchor queries: always run every refresh (8 total) ---
-// Strategy: 5 France/francophone-focused + 3 international context
+/**
+ * Editorial Beats — replaces both ANCHOR_QUERIES and ROTATION_POOL.
+ *
+ * Philosophy: significance-first, not geography-first.
+ * Each beat targets a story *type* that produces genuinely newsworthy content
+ * from wherever it is happening, rather than all content from a location.
+ *
+ * 16 beats total (down from 30) × size 15 = up to 240 articles/refresh.
+ * Budget: 16 API calls per refresh cycle.
+ *
+ * Groups:
+ *   global-signal (8) — high-significance story types, worldwide scope
+ *   europe-france (4) — European institutions + French national coverage
+ *   thematic      (2) — depth beats (science, social movements)
+ *   wire          (2) — catch-all top-tier wire coverage
+ */
+export const EDITORIAL_BEATS: QueryDefinition[] = [
 
-export const ANCHOR_QUERIES: QueryDefinition[] = [
-  // 1. Wire services on France — AFP/Reuters international perspective on French stories
+  // ── Global Signal (8) ────────────────────────────────────────────────────
+
   {
-    id: 'anchor-wire-france',
-    label: 'Wire services — France focus',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['en', 'fr'],
-    category: 'top',
+    id: 'beat-armed-conflict',
+    label: 'Armed conflicts & crises',
+    description: 'Active wars, ceasefires, peace talks, humanitarian corridors',
+    beatCategory: 'global-signal',
+    scale: 'international',
+    languages: ['en'],
+    query: 'conflict OR ceasefire OR offensive OR "peace talks" OR "humanitarian corridor" OR siege OR "armed forces"',
+    category: 'world',
     prioritydomain: 'top',
+    size: 15,
   },
-  // 2. French national top stories
+
   {
-    id: 'anchor-france-top',
-    label: 'France national top',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
-    category: 'top',
+    id: 'beat-geopolitics',
+    label: 'Geopolitics & diplomacy',
+    description: 'Summits, treaties, sanctions, multilateral institutions',
+    beatCategory: 'global-signal',
+    scale: 'international',
+    languages: ['en'],
+    query: 'summit OR NATO OR "UN Security Council" OR "foreign minister" OR treaty OR sanctions OR "bilateral talks" OR embargo',
+    category: 'world,politics',
     prioritydomain: 'top',
+    size: 15,
   },
-  // 3. French politics
+
   {
-    id: 'anchor-france-politics',
-    label: 'France politics',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
+    id: 'beat-political-power',
+    label: 'Political transitions & elections',
+    description: 'Elections, government formations, coups, impeachments',
+    beatCategory: 'global-signal',
+    scale: 'international',
+    languages: ['en'],
+    query: 'election OR "prime minister" OR president OR parliament OR coup OR impeachment OR "government formation" OR "snap election"',
     category: 'politics',
     prioritydomain: 'top',
+    size: 15,
   },
-  // 4. French economy & social
+
   {
-    id: 'anchor-france-economy',
-    label: 'France economy & business',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
+    id: 'beat-economy-markets',
+    label: 'Economic shocks & markets',
+    description: 'Recessions, market crashes, trade wars, debt crises, major corporate events',
+    beatCategory: 'global-signal',
+    scale: 'international',
+    languages: ['en'],
+    query: 'recession OR inflation OR "interest rate" OR "stock market" OR "trade war" OR bankruptcy OR "debt crisis" OR tariff OR "central bank"',
     category: 'business',
     prioritydomain: 'top',
+    size: 15,
   },
-  // 5. Francophone Europe (Belgium + Switzerland)
+
   {
-    id: 'anchor-francophone-europe',
-    label: 'Francophone Europe',
-    scale: 'international',
-    countries: ['be', 'ch'],
-    languages: ['fr'],
-    category: 'top',
-    prioritydomain: 'top',
-  },
-  // 6. European context (France in Europe, EU affairs)
-  {
-    id: 'anchor-europe',
-    label: 'Europe broad',
-    scale: 'international',
-    countries: ['fr', 'gb', 'de', 'es', 'it'],
-    languages: ['en', 'fr'],
-    category: 'top',
-    prioritydomain: 'top',
-  },
-  // 7. Global wire (AFP, Reuters, AP — international stories)
-  {
-    id: 'anchor-global',
-    label: 'Global wire services',
+    id: 'beat-climate-disasters',
+    label: 'Climate events & disasters',
+    description: 'Earthquakes, hurricanes, wildfires, floods, climate negotiations',
+    beatCategory: 'global-signal',
     scale: 'international',
     languages: ['en'],
-    category: 'top',
-    prioritydomain: 'top',
-  },
-  // 8. North Africa / Maghreb (francophone, strong France connections)
-  {
-    id: 'anchor-maghreb',
-    label: 'Maghreb francophone',
-    scale: 'international',
-    countries: ['ma', 'dz', 'tn'],
-    languages: ['fr', 'en'],
-    category: 'top',
-  },
-];
-
-// --- Rotation pool: exactly 22 items — entire pool runs every refresh ---
-// Strategy: deep France coverage (cities, regions, thematic) + francophone periphery
-// With pool size = rotation slice size = 22, every query runs on every refresh.
-
-export const ROTATION_POOL: QueryDefinition[] = [
-  // === French cities (8) ===
-  {
-    id: 'rot-paris',
-    label: 'Paris & Île-de-France',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Paris OR "Île-de-France" OR Versailles OR "Seine-Saint-Denis"',
-  },
-  {
-    id: 'rot-lyon',
-    label: 'Lyon & Auvergne-Rhône-Alpes',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Lyon OR Grenoble OR "Saint-Étienne" OR Clermont',
-  },
-  {
-    id: 'rot-marseille',
-    label: 'Marseille & PACA',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Marseille OR Toulon OR "Aix-en-Provence" OR Avignon',
-  },
-  {
-    id: 'rot-toulouse',
-    label: 'Toulouse & Occitanie',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Toulouse OR Montpellier OR Nîmes OR Perpignan',
-  },
-  {
-    id: 'rot-bordeaux',
-    label: 'Bordeaux & Nouvelle-Aquitaine',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Bordeaux OR Bayonne OR Pau OR Périgueux OR Limoges',
-  },
-  {
-    id: 'rot-lille',
-    label: 'Lille & Hauts-de-France',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Lille OR Valenciennes OR Amiens OR Dunkerque',
-  },
-  {
-    id: 'rot-strasbourg',
-    label: 'Strasbourg & Grand Est',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Strasbourg OR Mulhouse OR Nancy OR Metz OR Reims',
-  },
-  {
-    id: 'rot-rennes',
-    label: 'Rennes & Bretagne',
-    scale: 'local',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Rennes OR Brest OR Nantes OR Quimper OR "Saint-Nazaire"',
-  },
-
-  // === French regions — broader stories (6) ===
-  {
-    id: 'rot-normandie',
-    label: 'Normandie',
-    scale: 'regional',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Normandie OR Rouen OR Caen OR "Le Havre" OR Cherbourg',
-  },
-  {
-    id: 'rot-paca',
-    label: 'Provence-Alpes-Côte d\'Azur',
-    scale: 'regional',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Provence OR PACA OR "Côte d\'Azur" OR Nice OR "Alpes-Maritimes"',
-  },
-  {
-    id: 'rot-pdl',
-    label: 'Pays de la Loire',
-    scale: 'regional',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: '"Pays de la Loire" OR "Maine-et-Loire" OR Vendée OR Sarthe',
-  },
-  {
-    id: 'rot-centre',
-    label: 'Centre-Val de Loire & Bourgogne',
-    scale: 'regional',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: '"Centre-Val de Loire" OR Dijon OR Bourges OR Tours OR Orléans',
-  },
-  {
-    id: 'rot-dom-tom',
-    label: 'DOM-TOM (overseas territories)',
-    scale: 'regional',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Réunion OR Martinique OR Guadeloupe OR "Nouvelle-Calédonie" OR Guyane OR Mayotte',
-  },
-  {
-    id: 'rot-alsace-lorraine',
-    label: 'Alsace-Moselle',
-    scale: 'regional',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'Alsace OR Moselle OR Lorraine OR "Haut-Rhin" OR "Bas-Rhin"',
-  },
-
-  // === French thematic (5) ===
-  {
-    id: 'rot-fr-social',
-    label: 'France social movements & labour',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'grève OR syndicat OR manifestation OR sociale OR chômage OR retraite',
-  },
-  {
-    id: 'rot-fr-agriculture',
-    label: 'France agriculture & rural',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'agriculture OR agriculteur OR rural OR élevage OR viticulture OR paysan',
-  },
-  {
-    id: 'rot-fr-culture',
-    label: 'France culture & heritage',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
-    category: 'entertainment',
-    query: 'culture OR patrimoine OR musée OR cinéma OR festival OR littérature',
-  },
-  {
-    id: 'rot-fr-transport',
-    label: 'France transport & infrastructure',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
-    query: 'SNCF OR autoroute OR aéroport OR mobilité OR transport OR infrastructures',
-  },
-  {
-    id: 'rot-fr-environment',
-    label: 'France environment & climate',
-    scale: 'national',
-    countries: ['fr'],
-    languages: ['fr'],
+    query: 'earthquake OR hurricane OR wildfire OR flooding OR drought OR "climate summit" OR "natural disaster" OR tsunami',
     category: 'environment',
+    prioritydomain: 'top',
+    size: 15,
   },
 
-  // === Francophone periphery (3) ===
   {
-    id: 'rot-afrique-francophone',
-    label: 'Francophone Africa',
-    scale: 'international',
-    countries: ['sn', 'ci', 'cm', 'cd', 'ml', 'bf'],
-    languages: ['fr'],
-    category: 'top',
-  },
-  {
-    id: 'rot-quebec',
-    label: 'Québec & Canada francophone',
-    scale: 'national',
-    countries: ['ca'],
-    languages: ['fr'],
-    category: 'top',
-  },
-  {
-    id: 'rot-france-intl-press',
-    label: 'France in international press',
+    id: 'beat-tech-ai',
+    label: 'Technology, AI & cybersecurity',
+    description: 'AI breakthroughs, data breaches, regulatory actions, surveillance',
+    beatCategory: 'global-signal',
     scale: 'international',
     languages: ['en'],
-    query: 'France OR "French government" OR "Emmanuel Macron" OR "French politics"',
+    query: '"artificial intelligence" OR cybersecurity OR "data breach" OR "AI regulation" OR surveillance OR "tech giant" OR quantum',
+    category: 'technology,science',
     prioritydomain: 'top',
+    size: 15,
+  },
+
+  {
+    id: 'beat-accountability',
+    label: 'Justice, accountability & rights',
+    description: 'War crimes trials, corruption scandals, indictments, international courts',
+    beatCategory: 'global-signal',
+    scale: 'international',
+    languages: ['en'],
+    query: 'trial OR conviction OR "war crimes" OR corruption OR indictment OR "international court" OR tribunal OR "human rights violation"',
+    category: 'world,politics',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  {
+    id: 'beat-health-crisis',
+    label: 'Health crises & epidemics',
+    description: 'Outbreaks, WHO alerts, public health emergencies',
+    beatCategory: 'global-signal',
+    scale: 'international',
+    languages: ['en'],
+    query: 'pandemic OR outbreak OR epidemic OR "public health emergency" OR WHO OR "health crisis" OR "disease spread"',
+    category: 'health',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  // ── Europe & France (4) ───────────────────────────────────────────────────
+
+  {
+    id: 'beat-eu-institutions',
+    label: 'EU institutions & policy',
+    description: 'European Commission, Parliament, ECJ rulings, Eurozone policy',
+    beatCategory: 'europe-france',
+    scale: 'international',
+    languages: ['en', 'fr'],
+    query: '"European Commission" OR "European Parliament" OR "EU summit" OR Eurozone OR "European Court" OR "Brussels" OR "von der Leyen"',
+    category: 'politics,world',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  {
+    id: 'beat-france-national',
+    label: 'France national affairs',
+    description: 'French government, Assemblée nationale, political developments in French',
+    beatCategory: 'europe-france',
+    scale: 'national',
+    countries: ['fr'],
+    languages: ['fr'],
+    query: 'Macron OR "premier ministre" OR "gouvernement" OR "Assemblée nationale" OR "Sénat" OR "Élysée" OR "ministre"',
+    category: 'top,politics',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  {
+    id: 'beat-france-society',
+    label: 'France — society & social movements',
+    description: 'French strikes, protests, cost-of-living, social reforms',
+    beatCategory: 'europe-france',
+    scale: 'national',
+    countries: ['fr'],
+    languages: ['fr'],
+    query: 'grève OR manifestation OR syndicat OR chômage OR réforme OR "pouvoir d\'achat" OR "crise sociale" OR agriculture',
+    category: 'top',
+    size: 15,
+  },
+
+  {
+    id: 'beat-francophone-world',
+    label: 'Francophone world',
+    description: 'Top stories from French-speaking countries: Belgium, Switzerland, Canada, Maghreb, West Africa',
+    beatCategory: 'europe-france',
+    scale: 'international',
+    countries: ['be', 'ch', 'ca', 'ma', 'dz', 'tn', 'sn', 'ci', 'cd'],
+    languages: ['fr'],
+    category: 'top',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  // ── Thematic depth (2) ────────────────────────────────────────────────────
+
+  {
+    id: 'beat-science-innovation',
+    label: 'Science & innovation',
+    description: 'Discoveries, Nobel prizes, space missions, climate research',
+    beatCategory: 'thematic',
+    scale: 'international',
+    languages: ['en'],
+    query: 'discovery OR breakthrough OR "Nobel Prize" OR "space mission" OR "scientific study" OR "climate research" OR "gene therapy"',
+    category: 'science',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  {
+    id: 'beat-social-movements',
+    label: 'Social movements & civil society',
+    description: 'Global protests, civil rights campaigns, activism',
+    beatCategory: 'thematic',
+    scale: 'international',
+    languages: ['en'],
+    query: 'protest OR "civil rights" OR "human rights" OR "social movement" OR demonstration OR activist OR "mass rally"',
+    category: 'world',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  // ── Wire catch-all (2) ────────────────────────────────────────────────────
+
+  {
+    id: 'beat-global-wire',
+    label: 'Global wire — top stories',
+    description: 'Most-published stories from top-tier international wire services',
+    beatCategory: 'wire',
+    scale: 'international',
+    languages: ['en'],
+    category: 'top',
+    prioritydomain: 'top',
+    size: 15,
+  },
+
+  {
+    id: 'beat-france-intl-press',
+    label: 'France in international press',
+    description: 'How foreign English-language press is covering France',
+    beatCategory: 'wire',
+    scale: 'national',
+    languages: ['en'],
+    query: 'France OR "French government" OR Macron OR "French politics" OR "Paris"',
+    category: 'top',
+    prioritydomain: 'top',
+    size: 15,
   },
 ];

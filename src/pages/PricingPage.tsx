@@ -243,9 +243,10 @@ export default function PricingPage() {
     const planKey = `${tierName}_${interval}`;
     setCheckoutLoading(planKey);
     try {
+      const idToken = await currentUser!.getIdToken();
       const response = await fetch('/api/create-checkout-session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({ planKey, firebaseUid: currentUser!.uid, userEmail: currentUser!.email ?? '', billingInterval: interval }),
       });
       if (!response.ok) {

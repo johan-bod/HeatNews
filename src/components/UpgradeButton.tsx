@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { toast } from '@/components/ui/sonner';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface UpgradeButtonProps {
   planKey: string; // e.g. 'pro_monthly', 'pro_yearly'
@@ -17,14 +18,16 @@ export default function UpgradeButton({
   className = '',
 }: UpgradeButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const { user } = useAuth();
 
   const handleClick = async () => {
-    if (isLoading) return;
+    if (isLoading || !user) return;
     setIsLoading(true);
     try {
+      const idToken = await user.getIdToken();
       const response = await fetch('/api/create-checkout-session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({ planKey, firebaseUid, userEmail }),
       });
       if (!response.ok) {

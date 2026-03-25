@@ -1,34 +1,14 @@
 import type { NewsDataSearchParams } from './newsdata-api';
-import { ANCHOR_QUERIES, ROTATION_POOL, type QueryDefinition } from './queryDefinitions';
+import { EDITORIAL_BEATS, type QueryDefinition } from './queryDefinitions';
 
-// Pool is exactly 22 items — entire pool runs on every refresh (no rotation needed)
-const ROTATION_SLICE_SIZE = 22;
-
-/**
- * Slice `count` items from `arr` starting at `start`, wrapping around.
- */
-export function sliceWithWrap<T>(arr: readonly T[], start: number, count: number): T[] {
-  const len = arr.length;
-  const result: T[] = [];
-  for (let i = 0; i < count; i++) {
-    result.push(arr[(start + i) % len]);
-  }
-  return result;
-}
+export type { QueryDefinition };
 
 /**
- * Build the list of queries for one shared pool refresh.
- * Returns 8 anchors + 22 rotation queries + the next rotation index.
+ * Return all active editorial beats for a refresh cycle.
+ * No rotation — all beats run every refresh to maintain consistent signal coverage.
  */
-export function buildRefreshQueries(rotationIndex: number): {
-  queries: QueryDefinition[];
-  nextIndex: number;
-} {
-  const rotationSlice = sliceWithWrap(ROTATION_POOL, rotationIndex, ROTATION_SLICE_SIZE);
-  return {
-    queries: [...ANCHOR_QUERIES, ...rotationSlice],
-    nextIndex: (rotationIndex + ROTATION_SLICE_SIZE) % ROTATION_POOL.length,
-  };
+export function buildRefreshQueries(): QueryDefinition[] {
+  return [...EDITORIAL_BEATS];
 }
 
 /**
@@ -37,7 +17,7 @@ export function buildRefreshQueries(rotationIndex: number): {
  */
 export function toSearchParams(def: QueryDefinition): NewsDataSearchParams {
   const params: NewsDataSearchParams = {
-    size: def.size ?? 10,
+    size: def.size ?? 15,
   };
 
   if (def.countries) {

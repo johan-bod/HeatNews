@@ -1,17 +1,12 @@
 import { useEffect, useState, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import Navbar from '../components/Navbar';
-import NewsDemo from '../components/NewsDemo';
-import Footer from '../components/Footer';
 import MapSection from '../components/MapSection';
 import ErrorBoundary from '@/components/ErrorBoundary';
-import { NewsFilters, type NewsFiltersType } from '../components/NewsFilters';
-import { NewsSearch, type SearchParams } from '../components/NewsSearch';
+import { type NewsFiltersType } from '../components/NewsFilters';
+import { type SearchParams } from '../components/NewsSearch';
 import { getCachedNews, refreshNewsCache, initializeBackgroundRefresh, fetchPersonalizedNews, getCachedPersonalizedNews } from '@/services/cachedNews';
 import { getUserRemainingFetches, USER_DAILY_FETCHES, loadUsageFromFirestore, onRemoteBudgetUpdate } from '@/services/apiBudget';
-import RefreshIndicator from '@/components/RefreshIndicator';
 import SoftGate from '@/components/SoftGate';
-import GlobeLegend from '@/components/GlobeLegend';
-import PersonalizeCTA from '@/components/PersonalizeCTA';
 import { useAuth } from '@/contexts/AuthContext';
 import { LoginButton } from '@/components/LoginButton';
 import useSubscription from '@/hooks/useSubscription';
@@ -22,15 +17,17 @@ import type { StoryCluster } from '@/utils/topicClustering';
 import { useClusteringWorker } from '@/hooks/useClusteringWorker';
 import { indexArticleTopics } from '@/utils/topicIndexer';
 import type { NewsArticle } from '@/types/news';
-import { RefreshCw, AlertTriangle, Flame, Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { RefreshCw, AlertTriangle, Flame } from 'lucide-react';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useSourceFeeds } from '@/hooks/useSourceFeeds';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { toast } from '@/components/ui/sonner';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { Topic } from '@/data/keywords/taxonomy';
 import type { PreferenceLocation } from '@/types/preferences';
+import StoriesSidebar from '@/components/StoriesSidebar';
+import GlobeSearchOverlay from '@/components/GlobeSearchOverlay';
+import type { GlobeViewHandle } from '@/components/globe/GlobeView';
 
 const OnboardingModal = lazy(() => import('@/components/onboarding/OnboardingModal'));
 const GuideTour = lazy(() => import('@/components/GuideTour'));
@@ -90,6 +87,7 @@ function combineArticles(config: Awaited<ReturnType<typeof getCachedNews>>): New
 const Index = () => {
   useDocumentTitle('Live Map — HeatStory');
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Show success toast when returning from Stripe checkout
   useEffect(() => {
@@ -115,7 +113,7 @@ const Index = () => {
   const [globeFlyToResults, setGlobeFlyToResults] = useState<((articles: NewsArticle[]) => void) | null>(null);
   const baseArticlesRef = useRef<NewsArticle[]>([]);
   const [searchResultIds, setSearchResultIds] = useState<Set<string> | null>(null);
-  const { preferences, needsOnboarding, setTopics, setLocations, completeOnboarding, updatePreferences } = usePreferences();
+  const { preferences, needsOnboarding, completeOnboarding, updatePreferences } = usePreferences();
   const [showPreferences, setShowPreferences] = useState(false);
   const { user } = useAuth();
   const subscription = useSubscription();
@@ -125,7 +123,12 @@ const Index = () => {
   const [remainingFetches, setRemainingFetches] = useState(USER_DAILY_FETCHES);
   const [showSoftGate, setShowSoftGate] = useState(false);
   const [isPersonalizing, setIsPersonalizing] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+
+  const globeViewRef = useRef<GlobeViewHandle>(null);
+
+  const handleArticleFocus = useCallback((article: NewsArticle) => {
+    globeViewRef.current?.focusArticle(article);
+  }, []);
 
   const articles = useMemo(() => {
     // Merge shared pool + personalized + primary source feeds, deduplicate by id
@@ -244,14 +247,12 @@ const Index = () => {
       const resultIds = new Set(processed.map(a => a.id));
       setSearchResultIds(resultIds);
 
-      // Merge new results into base articles
-      const merged = [...baseArticlesRef.current];
+      // Merge new results into base articles (O(n) Map lookup)
+      const baseMap = new Map(baseArticlesRef.current.map(a => [a.id, a]));
       for (const article of processed) {
-        if (!merged.find(a => a.id === article.id)) {
-          merged.push(article);
-        }
+        if (!baseMap.has(article.id)) baseMap.set(article.id, article);
       }
-      setAllArticles(merged);
+      setAllArticles([...baseMap.values()]);
       setLastUpdated(new Date());
 
       if (globeFlyToResults) globeFlyToResults(processed);
@@ -287,14 +288,12 @@ const Index = () => {
       const resultIds = new Set(processed.map(a => a.id));
       setSearchResultIds(resultIds);
 
-      // Merge new results into base articles
-      const merged = [...baseArticlesRef.current];
+      // Merge new results into base articles (O(n) Map lookup)
+      const baseMap = new Map(baseArticlesRef.current.map(a => [a.id, a]));
       for (const article of processed) {
-        if (!merged.find(a => a.id === article.id)) {
-          merged.push(article);
-        }
+        if (!baseMap.has(article.id)) baseMap.set(article.id, article);
       }
-      setAllArticles(merged);
+      setAllArticles([...baseMap.values()]);
       setLastUpdated(new Date());
 
       if (globeFlyToResults) globeFlyToResults(processed);
@@ -305,18 +304,6 @@ const Index = () => {
       setIsSearching(false);
     }
   }, [globeFlyToResults]);
-
-  const handleArticleLocate = useCallback((lat: number, lng: number) => {
-    // Scroll to globe first, then fly
-    const globeEl = document.getElementById('globe-section');
-    if (globeEl) {
-      globeEl.scrollIntoView({ behavior: 'smooth' });
-    }
-    // Small delay to let scroll finish before flying
-    setTimeout(() => {
-      if (globeFlyTo) globeFlyTo(lat, lng);
-    }, 400);
-  }, [globeFlyTo]);
 
   const handleClearFilters = useCallback(() => {
     setCurrentFilters(null);
@@ -367,22 +354,6 @@ const Index = () => {
     setShowPreferences(true);
   }, []);
 
-  // Full-page loading screen on initial load
-  if ((isLoading || (isClustering && clusters.length === 0)) && allArticles.length === 0) {
-    return (
-      <div className="min-h-screen bg-background noise-bg relative flex flex-col">
-        <Navbar />
-        <div className="flex-1 flex flex-col items-center justify-center gap-4">
-          <div className="relative">
-            <Flame className="w-10 h-10 text-amber-500 animate-pulse-warm" />
-            <div className="absolute inset-0 bg-amber-500/20 blur-xl rounded-full" />
-          </div>
-          <p className="font-body text-sm text-navy-700/40">Fetching today's stories...</p>
-        </div>
-      </div>
-    );
-  }
-
   if (!isLoading && error && allArticles.length === 0) {
     return (
       <div className="min-h-screen bg-[#0a0a0f] flex flex-col">
@@ -414,155 +385,84 @@ const Index = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background noise-bg relative">
+    <div className="min-h-screen bg-background noise-bg flex flex-col">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:bg-amber-500 focus:text-navy-900 focus:px-4 focus:py-2 focus:rounded-lg font-body text-sm">Skip to content</a>
       <Navbar onOpenPreferences={preferences.onboardingComplete ? handleOpenPreferences : undefined} />
 
-      <main id="main-content">
-      {/* Demo mode banner — shown to unauthenticated visitors */}
-      {!user && (
-        <div className="w-full bg-amber-500/10 border-b border-amber-500/20">
-          <div className="max-w-4xl mx-auto px-6 py-2.5 flex items-center justify-between gap-4 flex-wrap">
-            <p className="font-body text-xs text-amber-200/80">
-              <span className="font-semibold text-amber-300">Live demo</span>
-              {' '}— you're viewing the shared real-time feed.
-              Sign in to personalize your feed, save stories, and set alerts.
-            </p>
-            <LoginButton redirectTo="/app" />
-          </div>
-        </div>
-      )}
-
-      {/* Search & Filters — dark band above globe */}
-      <div className="w-full bg-navy-900 border-b border-ivory-200/5">
-        <div className="max-w-4xl mx-auto px-4 py-3 sm:px-6 sm:py-4 space-y-3">
-
-          {/* Mobile: icon toggle + active query label (hidden on sm+) */}
-          <div className="flex items-center gap-2 sm:hidden">
-            <button
-              onClick={() => setSearchOpen(o => !o)}
-              aria-label="Toggle search"
-              aria-expanded={searchOpen}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-ivory-200/10 text-ivory-200/60 hover:text-amber-400 hover:bg-ivory-200/15 transition-colors text-xs font-body"
-            >
-              <Search className="w-4 h-4" />
-              {searchOpen ? 'Close' : 'Search'}
-            </button>
-            {currentSearch?.query && (
-              <span className="text-[11px] text-amber-400/80 font-body truncate max-w-[180px]">
-                "{currentSearch.query}"
-              </span>
-            )}
-            {currentSearch?.query && (
-              <button
-                onClick={handleClearFilters}
-                className="ml-auto text-[11px] text-ivory-200/40 hover:text-ivory-200/70 font-body"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-
-          {/* Mobile: expandable search panel */}
-          {searchOpen && (
-            <div className="sm:hidden">
-              <NewsSearch
-                onSearch={(p) => { handleSearch(p); setSearchOpen(false); }}
-                onClear={handleClearFilters}
-                isSearching={isSearching}
-                currentSearch={currentSearch || undefined}
-              />
+      <div className="flex flex-col flex-1 pt-14 min-h-0">
+        {/* Demo banner */}
+        {!user && (
+          <div className="w-full bg-amber-500/10 border-b border-amber-500/20 flex-shrink-0">
+            <div className="max-w-4xl mx-auto px-6 py-2.5 flex items-center justify-between gap-4 flex-wrap">
+              <p className="font-body text-xs text-amber-200/80">
+                <span className="font-semibold text-amber-300">Live demo</span>
+                {' '}— you're viewing the shared real-time feed.
+                Sign in to personalize your feed, save stories, and set alerts.
+              </p>
+              <LoginButton redirectTo="/app" />
             </div>
-          )}
-
-          {/* Desktop: always-visible full search + filters */}
-          <div className="hidden sm:block space-y-3">
-            <NewsSearch
-              onSearch={handleSearch}
-              onClear={handleClearFilters}
-              isSearching={isSearching}
-              currentSearch={currentSearch || undefined}
-            />
-            <NewsFilters
-              onFilterChange={handleFilterChange}
-              onClear={handleClearFilters}
-              currentFilters={currentFilters || undefined}
-            />
           </div>
+        )}
 
-          {/* Mobile: always-visible filters */}
-          <div className="sm:hidden">
-            <NewsFilters
-              onFilterChange={handleFilterChange}
-              onClear={handleClearFilters}
-              currentFilters={currentFilters || undefined}
+        {/* Globe fills remaining height */}
+        <main
+          id="main-content"
+          className="flex-1 relative overflow-hidden min-h-0"
+        >
+          {/* Globe */}
+          <ErrorBoundary>
+            <MapSection
+              ref={globeViewRef}
+              articles={allArticles}
+              clusters={clusters}
+              onFlyToReady={(fn, fnResults) => {
+                setGlobeFlyTo(() => fn);
+                if (fnResults) setGlobeFlyToResults(() => fnResults);
+              }}
+              preferenceLocations={preferences.locations}
+              searchResultIds={searchResultIds}
+              selectedScale={selectedScale}
             />
-          </div>
+          </ErrorBoundary>
 
-        </div>
-      </div>
-
-      {/* Globe — full width, dark background */}
-      <ErrorBoundary>
-        <MapSection
-          articles={allArticles}
-          clusters={clusters}
-          onFlyToReady={(fn, fnResults) => {
-            setGlobeFlyTo(() => fn);
-            if (fnResults) setGlobeFlyToResults(() => fnResults);
-          }}
-          preferenceLocations={preferences.locations}
-          searchResultIds={searchResultIds}
-          selectedScale={selectedScale}
-        />
-      </ErrorBoundary>
-      <GlobeLegend />
-
-      {/* Refresh controls — inline below globe legend */}
-      <div className="w-full bg-navy-900 border-b border-ivory-200/5">
-        <div className="max-w-4xl mx-auto px-6 py-3 flex items-center justify-center gap-4 flex-wrap">
-          <Button
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            variant="outline"
-            size="sm"
-            className="bg-transparent text-ivory-200/60 hover:text-amber-400 border-ivory-200/10 hover:border-amber-500/30 font-body text-xs"
-          >
-            <RefreshCw className={`w-3 h-3 mr-1.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            {isRefreshing ? 'Refreshing...' : 'Refresh'}
-          </Button>
-          <RefreshIndicator
-            remaining={remainingFetches}
-            total={dailyFetchQuota}
-            onRefresh={handlePersonalizedRefresh}
-            isRefreshing={isPersonalizing}
-            isSignedIn={!!user}
+          {/* Search overlay — top-right inside the globe */}
+          <GlobeSearchOverlay
+            onSearch={handleSearch}
+            onFilterChange={handleFilterChange}
+            onClear={handleClearFilters}
+            isSearching={isSearching}
+            currentSearch={currentSearch || undefined}
+            currentFilters={currentFilters || undefined}
           />
-          {lastUpdated && !isLoading && (
-            <span className="font-body text-[10px] text-ivory-200/25">
-              Updated {lastUpdated.toLocaleTimeString()}
-            </span>
-          )}
-        </div>
+
+          {/* Stories sidebar — left side overlay */}
+          <StoriesSidebar
+            clusters={clusters}
+            isLoading={isLoading}
+            isClustering={isClustering}
+            onArticleFocus={handleArticleFocus}
+            onOpenInvestigate={(article, cluster) =>
+              navigate(`/app/investigate?article=${article.id}`, { state: { cluster, article } })
+            }
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            remainingFetches={remainingFetches}
+            dailyFetchQuota={dailyFetchQuota}
+            onPersonalizedRefresh={handlePersonalizedRefresh}
+            isPersonalizing={isPersonalizing}
+            isSignedIn={!!user}
+            hasCompletedOnboarding={preferences.onboardingComplete}
+            onOpenPreferences={handleOpenPreferences}
+          />
+        </main>
       </div>
 
-      {/* Personalize CTA — shown to anonymous or non-onboarded users */}
-      <PersonalizeCTA
-        hasCompletedOnboarding={preferences.onboardingComplete}
-        onOpenPreferences={handleOpenPreferences}
-      />
-
-      <NewsDemo articles={articles} isLoading={isLoading} selectedScale={selectedScale} onArticleLocate={handleArticleLocate} clusters={clusters} />
-
-      {/* Soft gate */}
+      {/* Modals and overlays */}
       {showSoftGate && (
         <SoftGate onDismiss={() => setShowSoftGate(false)} />
       )}
 
-      </main>
-      <Footer />
-
-      {/* Error toast */}
       {error && (
         <div className="fixed bottom-4 right-4 bg-red-600 text-white px-5 py-3 rounded-lg shadow-lg z-50 max-w-sm">
           <p className="font-body text-sm">
@@ -571,13 +471,12 @@ const Index = () => {
             <span className="text-red-100 text-xs">{error.message}</span>
             <br />
             <button onClick={handleRefresh} className="underline mt-1.5 text-xs hover:text-red-100">
-              Try again
+              Retry
             </button>
           </p>
         </div>
       )}
 
-      {/* Onboarding / Preferences modal */}
       <Suspense fallback={null}>
         {(needsOnboarding || showPreferences) && (
           <OnboardingModal
@@ -589,7 +488,6 @@ const Index = () => {
         )}
       </Suspense>
 
-      {/* First-use guide tour — fires once after onboarding is done */}
       <Suspense fallback={null}>
         {!needsOnboarding && !isLoading && <GuideTour isReady={!isLoading && clusters.length > 0} />}
       </Suspense>

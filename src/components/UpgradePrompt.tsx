@@ -2,7 +2,6 @@ import { Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 interface UpgradePromptProps {
-  feature: string;
   limitReached: string;
   className?: string;
 }

@@ -131,7 +131,7 @@ export default function InvestigateDashboard() {
         staleHours: computeStaleHours(cluster.articles),
       };
     });
-  }, [refreshCount, showTranslations]);
+  }, [refreshCount]);
 
   // Sort + filter
   const displayed = useMemo(() => {
@@ -635,7 +635,7 @@ export default function InvestigateDashboard() {
           )}
           {!subscription.isPaid && saved.length >= FREE_SAVE_LIMIT && (
             <UpgradePrompt
-              feature="saved stories"
+
               limitReached={`You've saved ${saved.length}/${FREE_SAVE_LIMIT} stories on the free plan.`}
               className="mt-3"
             />

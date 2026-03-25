@@ -2,6 +2,7 @@
  * DeepL translation service with localStorage cache and monthly budget tracking.
  * API key is server-side only — requests are proxied through /api/translate.
  */
+import { auth } from '@/lib/firebase';
 
 const CACHE_PREFIX = 'ht-trans-v1-';
 const BUDGET_KEY = 'ht-trans-budget';
@@ -138,10 +139,14 @@ export async function translateArticle(
   const charCount = texts.reduce((sum, t) => sum + t.length, 0);
 
   try {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) return null; // unauthenticated — skip translation
+
     const res = await fetch('/api/translate', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
       },
       body: JSON.stringify({ texts, sourceLang: lang.toUpperCase() }),
     });

@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
+import { useRef, useEffect, useState, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
 import * as THREE from 'three';
 import Globe from 'globe.gl';
 import { feature } from 'topojson-client';
@@ -48,6 +48,10 @@ interface GlobeViewProps {
   selectedScale?: string;
 }
 
+export interface GlobeViewHandle {
+  focusArticle: (article: NewsArticle) => void;
+}
+
 // Spec: 300ms transition for marker fade in/out
 const MARKER_TRANSITION_MS = 300;
 
@@ -67,14 +71,14 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export default function GlobeView({
+const GlobeView = forwardRef<GlobeViewHandle, GlobeViewProps>(function GlobeView({
   articles,
   clusters,
   onFlyToReady,
   preferenceLocations = [],
   searchResultIds,
   selectedScale = 'all',
-}: GlobeViewProps) {
+}, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<ReturnType<typeof Globe> | null>(null);
   const countryPolygonsRef = useRef<GeoFeature[]>([]);
@@ -543,11 +547,27 @@ export default function GlobeView({
     }
   }, [autoRotation]);
 
+  useImperativeHandle(ref, () => ({
+    focusArticle: (article: NewsArticle) => {
+      if (!globeRef.current || !article.coordinates) return;
+      const { lat, lng } = article.coordinates;
+      globeRef.current.pointOfView({ lat, lng, altitude: 0.4 }, 1200);
+      autoRotation.onUserInteraction();
+      playDiscoverSound();
+      setTimeout(() => {
+        if (!globeRef.current) return;
+        setSelectedArticle(article);
+        const coords = globeRef.current.getScreenCoords(lat, lng);
+        setPopupPosition(
+          coords ? { x: coords.x, y: coords.y } : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+        );
+      }, 1300);
+    },
+  })); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div
-      id="globe-section"
-      className="relative w-full bg-navy-900"
-      style={{ height: isMobile ? '400px' : '600px' }}
+      className="relative w-full h-full bg-navy-900"
       onWheel={handleWheel}
     >
       <GlobeOverlay
@@ -630,4 +650,6 @@ export default function GlobeView({
       )}
     </div>
   );
-}
+});
+
+export default GlobeView;

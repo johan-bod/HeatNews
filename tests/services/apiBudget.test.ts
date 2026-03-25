@@ -19,8 +19,8 @@ describe('apiBudget', () => {
     localStorage.clear();
   });
 
-  it('shared pool budget is 30 requests', () => {
-    expect(SHARED_POOL_BUDGET).toBe(30);
+  it('shared pool budget is 16 requests (16 editorial beats)', () => {
+    expect(SHARED_POOL_BUDGET).toBe(16);
   });
 
   describe('global budget', () => {

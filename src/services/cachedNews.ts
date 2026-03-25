@@ -4,7 +4,7 @@ import { geocodeArticles } from '@/utils/geocoding';
 import { inferArticleOrigins, loadCoreGazetteer } from '@/utils/geoInference';
 import { analyzeArticleHeat, getArticleColor } from '@/utils/topicClustering';
 import { indexArticleTopics } from '@/utils/topicIndexer';
-import { setCacheData, getCacheData, getCacheMetadata, getRotationIndex, setRotationIndex } from '@/utils/cache';
+import { setCacheData, getCacheData, getCacheMetadata } from '@/utils/cache';
 import { buildRefreshQueries, toSearchParams } from './sharedPool';
 import {
   incrementUsage,
@@ -92,8 +92,7 @@ async function fetchSharedPool(): Promise<{
     return result;
   }
 
-  const rotationIndex = getRotationIndex();
-  const { queries, nextIndex } = buildRefreshQueries(rotationIndex);
+  const queries = buildRefreshQueries();
 
   // Execute in small batches (5 concurrent) to avoid rate limits
   const BATCH_SIZE = 5;
@@ -120,8 +119,6 @@ async function fetchSharedPool(): Promise<{
       }
     }
   }
-
-  setRotationIndex(nextIndex);
 
   return result;
 }
@@ -170,10 +167,10 @@ async function fetchAndCacheNews(): Promise<CachedNewsConfig> {
     ttl: CACHE_TTL,
   });
 
-  setCacheData(CACHE_KEY_LOCAL, pool.local, cacheOpts('France - Cities', 'local'));
-  setCacheData(CACHE_KEY_REGIONAL, pool.regional, cacheOpts('France - Regions', 'regional'));
-  setCacheData(CACHE_KEY_NATIONAL, pool.national, cacheOpts('Europe - Countries', 'national'));
-  setCacheData(CACHE_KEY_INTERNATIONAL, pool.international, cacheOpts('World', 'international'));
+  setCacheData(CACHE_KEY_LOCAL, pool.local, cacheOpts('Beats - Local', 'local'));
+  setCacheData(CACHE_KEY_REGIONAL, pool.regional, cacheOpts('Beats - Regional', 'regional'));
+  setCacheData(CACHE_KEY_NATIONAL, pool.national, cacheOpts('Beats - National', 'national'));
+  setCacheData(CACHE_KEY_INTERNATIONAL, pool.international, cacheOpts('Beats - International', 'international'));
   setCacheData(CACHE_KEY_LAST_REFRESH, now, cacheOpts('System', 'international'));
 
   return {

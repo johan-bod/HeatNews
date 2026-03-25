@@ -325,7 +325,7 @@ export default function SourceFeedsPanel({ canAddFeed = true, isPaid = false }: 
               if (result.success) toast.success('Feed added.');
               else if (result.limitReached) toast.error('Upgrade to Pro to add more source feeds.');
             }} />
-          : <UpgradePrompt feature="source feeds" limitReached="You've reached the free limit of 2 source feeds." />
+          : <UpgradePrompt limitReached="You've reached the free limit of 2 source feeds." />
         }
       </section>
 

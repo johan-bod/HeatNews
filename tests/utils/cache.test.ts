@@ -5,9 +5,6 @@ import {
   getCacheData,
   getCacheMetadata,
   clearExpiredCache,
-  clearAllCache,
-  getCacheAge,
-  isCacheValid,
   type CacheMetadata,
   type CachedNewsData,
 } from '@/utils/cache';
@@ -168,50 +165,6 @@ describe('cache utilities', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // getCacheAge
-  // ---------------------------------------------------------------------------
-
-  describe('getCacheAge', () => {
-    it('returns approximate age in milliseconds', () => {
-      const now = Date.now();
-      vi.spyOn(Date, 'now').mockReturnValue(now);
-      setCacheData('age_key', 'data', defaultOpts);
-
-      vi.spyOn(Date, 'now').mockReturnValue(now + 3000);
-      const age = getCacheAge('age_key');
-      expect(age).toBe(3000);
-    });
-
-    it('returns null when key does not exist', () => {
-      expect(getCacheAge('no_such_key')).toBeNull();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // isCacheValid
-  // ---------------------------------------------------------------------------
-
-  describe('isCacheValid', () => {
-    it('returns true for a fresh cache entry', () => {
-      setCacheData('valid_key', 'ok', defaultOpts);
-      expect(isCacheValid('valid_key')).toBe(true);
-    });
-
-    it('returns false for a missing key', () => {
-      expect(isCacheValid('missing_key')).toBe(false);
-    });
-
-    it('returns false for an expired entry', () => {
-      const now = Date.now();
-      vi.spyOn(Date, 'now').mockReturnValue(now);
-      setCacheData('expire_valid', 'soon gone', { ...defaultOpts, ttl: 500 });
-
-      vi.spyOn(Date, 'now').mockReturnValue(now + 2000);
-      expect(isCacheValid('expire_valid')).toBe(false);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // clearExpiredCache
   // ---------------------------------------------------------------------------
 
@@ -249,33 +202,6 @@ describe('cache utilities', () => {
 
     it('leaves empty localStorage untouched (no errors)', () => {
       expect(() => clearExpiredCache()).not.toThrow();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // clearAllCache
-  // ---------------------------------------------------------------------------
-
-  describe('clearAllCache', () => {
-    it('removes all cache entries', () => {
-      setCacheData('a', 1, defaultOpts);
-      setCacheData('b', 2, defaultOpts);
-      setCacheData('c', 3, defaultOpts);
-      clearAllCache();
-      expect(getCacheData('a')).toBeNull();
-      expect(getCacheData('b')).toBeNull();
-      expect(getCacheData('c')).toBeNull();
-    });
-
-    it('preserves non-cache localStorage keys', () => {
-      localStorage.setItem('user_theme', 'light');
-      setCacheData('news', [], defaultOpts);
-      clearAllCache();
-      expect(localStorage.getItem('user_theme')).toBe('light');
-    });
-
-    it('does not throw on empty localStorage', () => {
-      expect(() => clearAllCache()).not.toThrow();
     });
   });
 
