@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useMemo } from 'react';
 
 interface GlobeControlsOptions {
   idleTimeout?: number; // ms before auto-rotation resumes (default: 4000)
@@ -70,10 +70,15 @@ export function useGlobeAutoRotation(options: GlobeControlsOptions = {}) {
     };
   }, []);
 
-  return {
-    onUserInteraction,
-    getRotationAngle,
-    isRotating: () => isRotating.current,
-    setActive,
-  };
+  // Stable identity — consumers put this object in effect deps (RAF loop,
+  // interaction sync); a fresh literal each render would thrash those effects.
+  return useMemo(
+    () => ({
+      onUserInteraction,
+      getRotationAngle,
+      isRotating: () => isRotating.current,
+      setActive,
+    }),
+    [onUserInteraction, getRotationAngle, setActive]
+  );
 }

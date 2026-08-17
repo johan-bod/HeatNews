@@ -183,7 +183,9 @@ const ROTATION_INDEX_KEY = 'heatstory_rotation_index';
 
 export function getRotationIndex(): number {
   try {
-    return parseInt(localStorage.getItem(ROTATION_INDEX_KEY) || '0', 10);
+    const n = parseInt(localStorage.getItem(ROTATION_INDEX_KEY) || '0', 10);
+    // A corrupt value would make sliceWithWrap index arr[NaN] → undefined queries
+    return Number.isFinite(n) && n >= 0 ? n : 0;
   } catch {
     return 0;
   }

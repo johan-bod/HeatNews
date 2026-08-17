@@ -48,9 +48,9 @@ function processFilteredArticles(
   let processed = geocodeArticles(articles);
   const scaleValue: ArticleScale = scale === 'all' ? 'international' : scale;
 
-  if (scale !== 'all') {
-    processed = processed.map(a => ({ ...a, scale: scaleValue }));
-  }
+  // Always assign a scale — articles without one are dropped by the globe's
+  // altitude filter, so "all"-scope search results would render nowhere.
+  processed = processed.map(a => ({ ...a, scale: scaleValue }));
 
   // Run topic indexer
   processed = processed.map(a => {
@@ -115,6 +115,9 @@ const Index = () => {
   const [globeFlyTo, setGlobeFlyTo] = useState<((lat: number, lng: number, alt?: number) => void) | null>(null);
   const [globeFlyToResults, setGlobeFlyToResults] = useState<((articles: NewsArticle[]) => void) | null>(null);
   const baseArticlesRef = useRef<NewsArticle[]>([]);
+  // Sequencing guard: a slow search resolving after a newer one must not
+  // overwrite the newer results.
+  const searchSeqRef = useRef(0);
   const [searchResultIds, setSearchResultIds] = useState<Set<string> | null>(null);
   const { preferences, needsOnboarding, setTopics, setLocations, completeOnboarding, updatePreferences } = usePreferences();
   const [showPreferences, setShowPreferences] = useState(false);
@@ -123,7 +126,7 @@ const Index = () => {
   const dailyFetchQuota = subscription.isPaid ? 5 : USER_DAILY_FETCHES;
   const { feedArticles } = useSourceFeeds(subscription.isPaid);
   const [personalizedArticles, setPersonalizedArticles] = useState<NewsArticle[]>([]);
-  const [remainingFetches, setRemainingFetches] = useState(USER_DAILY_FETCHES);
+  const [remainingFetches, setRemainingFetches] = useState(0);
   const [showSoftGate, setShowSoftGate] = useState(false);
   const [isPersonalizing, setIsPersonalizing] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -142,36 +145,49 @@ const Index = () => {
     }
   }, []);
 
-  // Validate the deep link once articles are in: clear it (with a heads-up)
-  // if the story has rotated out of the shared pool or has no coordinates.
-  useEffect(() => {
-    if (!deepLinkStoryId || isLoading) return;
-    const target = allArticles.find(a => a.id === deepLinkStoryId);
-    if (allArticles.length > 0 && (!target || !target.coordinates)) {
-      toast.info('That shared story is no longer in the live feed — showing the latest stories instead.');
-      clearDeepLink();
-    }
-  }, [deepLinkStoryId, isLoading, allArticles, clearDeepLink]);
 
-  const articles = useMemo(() => {
-    // Merge shared pool + personalized + primary source feeds, deduplicate by id
+  // Merge shared pool + personalized + primary source feeds, deduplicate by id
+  const mergedArticles = useMemo(() => {
     const merged = [...allArticles, ...personalizedArticles, ...feedArticles];
     const seen = new Set<string>();
-    const deduped = merged.filter(a => {
+    return merged.filter(a => {
       if (seen.has(a.id)) return false;
       seen.add(a.id);
       return true;
     });
+  }, [allArticles, personalizedArticles, feedArticles]);
 
-    if (selectedScale === 'all') return deduped;
-    // Primary source articles have scale='international' — always include them
-    return deduped.filter(a => a.scale === selectedScale || a.sourceType === 'primary_source');
-  }, [allArticles, personalizedArticles, feedArticles, selectedScale]);
-
-  const { clusters, isClustering, runClustering } = useClusteringWorker();
+  const { clusters, heatById, isClustering, runClustering } = useClusteringWorker();
   useEffect(() => {
-    runClustering(articles);
-  }, [articles, runClustering]);
+    runClustering(mergedArticles);
+  }, [mergedArticles, runClustering]);
+
+  // Apply the worker's heat overlay immutably — worker results are structured
+  // clones, so mutating them never reaches these rendered article objects.
+  const heatedArticles = useMemo(() => {
+    if (heatById.size === 0) return mergedArticles;
+    return mergedArticles.map(a => {
+      const heat = heatById.get(a.id);
+      return heat ? { ...a, heatLevel: heat.heatLevel, color: heat.color } : a;
+    });
+  }, [mergedArticles, heatById]);
+
+  const articles = useMemo(() => {
+    if (selectedScale === 'all') return heatedArticles;
+    // Primary source articles have scale='international' — always include them
+    return heatedArticles.filter(a => a.scale === selectedScale || a.sourceType === 'primary_source');
+  }, [heatedArticles, selectedScale]);
+
+  // Validate the deep link once articles are in: clear it (with a heads-up)
+  // if the story has rotated out of the shared pool or has no coordinates.
+  useEffect(() => {
+    if (!deepLinkStoryId || isLoading) return;
+    const target = mergedArticles.find(a => a.id === deepLinkStoryId);
+    if (mergedArticles.length > 0 && (!target || !target.coordinates)) {
+      toast.info('That shared story is no longer in the live feed — showing the latest stories instead.');
+      clearDeepLink();
+    }
+  }, [deepLinkStoryId, isLoading, mergedArticles, clearDeepLink]);
 
   const loadNews = useCallback(async () => {
     try {
@@ -211,7 +227,7 @@ const Index = () => {
   useEffect(() => {
     if (!user) {
       setPersonalizedArticles([]);
-      setRemainingFetches(USER_DAILY_FETCHES);
+      setRemainingFetches(0);
       return;
     }
     setPersonalizedArticles(getCachedPersonalizedNews(user.uid));
@@ -244,6 +260,7 @@ const Index = () => {
   }, []);
 
   const handleFilterChange = useCallback(async (filters: NewsFiltersType) => {
+    const seq = ++searchSeqRef.current;
     try {
       setIsSearching(true);
       setError(null);
@@ -258,6 +275,7 @@ const Index = () => {
         prioritydomain: filters.prioritydomain,
         size: 10,
       });
+      if (seq !== searchSeqRef.current) return; // superseded by a newer request
 
       const processed = processFilteredArticles(filteredArticles, filters.scale);
 
@@ -290,6 +308,7 @@ const Index = () => {
   }, [globeFlyToResults]);
 
   const handleSearch = useCallback(async (search: SearchParams) => {
+    const seq = ++searchSeqRef.current;
     try {
       setIsSearching(true);
       setError(null);
@@ -301,6 +320,7 @@ const Index = () => {
         scale: search.scale,
         size: 10,
       });
+      if (seq !== searchSeqRef.current) return; // superseded by a newer request
 
       const processed = processFilteredArticles(searchedArticles, search.scale);
 
@@ -332,6 +352,17 @@ const Index = () => {
     }
   }, [globeFlyToResults]);
 
+  // Stable identity is load-bearing: an inline prop here re-fires GlobeView's
+  // [onFlyToReady] effect every render, which stores fresh closures via
+  // setGlobeFlyTo → re-render → new inline prop → infinite render churn.
+  const handleFlyToReady = useCallback(
+    (fn: (lat: number, lng: number, alt?: number) => void, fnResults?: (articles: NewsArticle[]) => void) => {
+      setGlobeFlyTo(() => fn);
+      if (fnResults) setGlobeFlyToResults(() => fnResults);
+    },
+    []
+  );
+
   const handleArticleLocate = useCallback((lat: number, lng: number) => {
     // Scroll to globe first, then fly
     const globeEl = document.getElementById('globe-section');
@@ -361,7 +392,7 @@ const Index = () => {
     }
     try {
       setIsPersonalizing(true);
-      const newArticles = await fetchPersonalizedNews(user.uid, preferences);
+      const newArticles = await fetchPersonalizedNews(user.uid, preferences, dailyFetchQuota);
       setPersonalizedArticles(newArticles);
       setRemainingFetches(getUserRemainingFetches(user.uid, dailyFetchQuota));
     } catch (error) {
@@ -531,12 +562,9 @@ const Index = () => {
       {/* Globe — full width, dark background */}
       <ErrorBoundary>
         <MapSection
-          articles={allArticles}
+          articles={heatedArticles}
           clusters={clusters}
-          onFlyToReady={(fn, fnResults) => {
-            setGlobeFlyTo(() => fn);
-            if (fnResults) setGlobeFlyToResults(() => fnResults);
-          }}
+          onFlyToReady={handleFlyToReady}
           preferenceLocations={preferences.locations}
           searchResultIds={searchResultIds}
           selectedScale={selectedScale}

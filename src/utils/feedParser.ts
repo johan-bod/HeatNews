@@ -22,6 +22,14 @@ function stripHtml(raw: string): string {
 }
 
 /** Stable article ID from feed URL + item link/guid, avoiding collisions with news IDs. */
+/** Safe date → ISO string: invalid dates fall back to now instead of throwing
+ *  (one bad pubDate would otherwise discard the whole feed). */
+function safeIsoDate(raw: string | undefined): string {
+  if (!raw) return new Date().toISOString();
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
 function feedItemId(feedId: string, itemUrl: string): string {
   // Simple hash: sum of char codes, base36
   let h = 0;
@@ -37,7 +45,11 @@ function parseRssItems(doc: Document, feed: SourceFeed, max: number): NewsArticl
   const items        = Array.from(doc.getElementsByTagName('item')).slice(0, max);
 
   return items.flatMap(item => {
-    const link  = text(item, 'link') || attr(item, 'guid', 'isPermaLink') || text(item, 'guid');
+    // guid text is a URL when isPermaLink != "false"; the attribute itself is
+    // just the "true"/"false" flag, never a link.
+    const guid = text(item, 'guid');
+    const guidIsUrl = guid && attr(item, 'guid', 'isPermaLink') !== 'false';
+    const link  = text(item, 'link') || (guidIsUrl ? guid : '');
     const title = stripHtml(text(item, 'title'));
     if (!link || !title) return [];
 
@@ -49,7 +61,7 @@ function parseRssItems(doc: Document, feed: SourceFeed, max: number): NewsArticl
       title,
       description: rawDesc ? stripHtml(rawDesc).slice(0, 300) : undefined,
       url:         link,
-      publishedAt: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
+      publishedAt: safeIsoDate(pubDate),
       source:      { name: channelTitle, url: channelUrl },
       language:    feed.language,
       country:     feed.country,
@@ -81,7 +93,7 @@ function parseAtomEntries(doc: Document, feed: SourceFeed, max: number): NewsArt
       title,
       description: rawContent ? stripHtml(rawContent).slice(0, 300) : undefined,
       url:         link,
-      publishedAt: published ? new Date(published).toISOString() : new Date().toISOString(),
+      publishedAt: safeIsoDate(published),
       source:      { name: channelTitle, url: channelUrl },
       language:    feed.language,
       country:     feed.country,

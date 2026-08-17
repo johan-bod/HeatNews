@@ -11,7 +11,8 @@ import {
   canMakeRequest,
   SHARED_POOL_BUDGET,
   incrementUserFetch,
-  canUserFetch,
+  getUserRemainingFetches,
+  USER_DAILY_FETCHES,
   syncUsageToFirestore,
 } from './apiBudget';
 import { buildPersonalizedQueries } from './personalizedFetch';
@@ -32,7 +33,12 @@ const CACHE_KEY_REGIONAL = 'regional_news';
 const CACHE_KEY_NATIONAL = 'national_news';
 const CACHE_KEY_INTERNATIONAL = 'international_news';
 const CACHE_KEY_LAST_REFRESH = 'last_background_refresh';
-const CACHE_TTL = 4 * 60 * 60 * 1000; // 4 hours
+const CACHE_TTL = 4 * 60 * 60 * 1000; // refresh interval: 4 hours
+// Data outlives the refresh interval so stale articles can be served while a
+// background refresh runs (true stale-while-revalidate). With data TTL ==
+// refresh interval, the cache was always already expired by the time
+// shouldRefreshCache() fired, making the background path dead code.
+const DATA_TTL = 24 * 60 * 60 * 1000; // 24 hours
 const BACKGROUND_REFRESH_CHECK_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
 /**
@@ -95,6 +101,13 @@ async function fetchSharedPool(): Promise<{
   const rotationIndex = getRotationIndex();
   const { queries, nextIndex } = buildRefreshQueries(rotationIndex);
 
+  // Accumulate RAW articles per scale first, then run heat analysis once per
+  // scale. Processing per-query (~10 articles at a time) meant the clustering
+  // never saw cross-source convergence — the core heat signal.
+  const raw: Record<ArticleScale, NewsArticle[]> = {
+    local: [], regional: [], national: [], international: [],
+  };
+
   // Execute in small batches (5 concurrent) to avoid rate limits
   const BATCH_SIZE = 5;
   for (let i = 0; i < queries.length; i += BATCH_SIZE) {
@@ -115,10 +128,13 @@ async function fetchSharedPool(): Promise<{
 
     for (const r of batchResults) {
       if (r.status === 'fulfilled') {
-        const { scale, articles } = r.value;
-        result[scale].push(...await processArticles(articles, scale));
+        raw[r.value.scale].push(...r.value.articles);
       }
     }
+  }
+
+  for (const scale of Object.keys(raw) as ArticleScale[]) {
+    result[scale] = await processArticles(raw[scale], scale);
   }
 
   setRotationIndex(nextIndex);
@@ -160,14 +176,36 @@ export async function getCachedNews(
   return await fetchAndCacheNews();
 }
 
-async function fetchAndCacheNews(): Promise<CachedNewsConfig> {
+// Deduplicates concurrent refreshes: the 5-minute interval, a second tab's
+// getCachedNews, and a manual refresh would otherwise each start their own
+// 30-request sweep.
+let fetchInFlight: Promise<CachedNewsConfig> | null = null;
+
+function fetchAndCacheNews(): Promise<CachedNewsConfig> {
+  if (fetchInFlight) return fetchInFlight;
+  fetchInFlight = doFetchAndCacheNews().finally(() => {
+    fetchInFlight = null;
+  });
+  return fetchInFlight;
+}
+
+async function doFetchAndCacheNews(): Promise<CachedNewsConfig> {
   const pool = await fetchSharedPool();
+
+  const total =
+    pool.local.length + pool.regional.length + pool.national.length + pool.international.length;
+  if (total === 0) {
+    // Every query failed or the budget was exhausted. Do NOT cache the empty
+    // result — that would poison the app with a zero-story "success" for the
+    // whole refresh interval with no error state and no retry.
+    throw new Error('News fetch failed — no articles returned (network or API budget issue)');
+  }
 
   const now = Date.now();
   const cacheOpts = (region: string, scale: ArticleScale) => ({
     region,
     scale,
-    ttl: CACHE_TTL,
+    ttl: DATA_TTL,
   });
 
   setCacheData(CACHE_KEY_LOCAL, pool.local, cacheOpts('France - Cities', 'local'));
@@ -205,27 +243,40 @@ export async function refreshNewsCache(): Promise<CachedNewsConfig> {
  */
 export async function fetchPersonalizedNews(
   uid: string,
-  preferences: UserPreferences
+  preferences: UserPreferences,
+  quota: number = USER_DAILY_FETCHES
 ): Promise<NewsArticle[]> {
-  if (!canUserFetch(uid)) {
+  // Distinguish the user's own quota from global pool exhaustion — showing an
+  // upgrade prompt when the shared budget is empty would sell an upgrade that
+  // cannot help.
+  if (getUserRemainingFetches(uid, quota) <= 0) {
     throw new Error('Daily personalized fetch limit reached');
+  }
+  if (!canMakeRequest(1)) {
+    throw new Error('Shared news budget exhausted for today — please try again later');
   }
 
   const queries = buildPersonalizedQueries(preferences);
   if (queries.length === 0) return [];
 
   const articles: NewsArticle[] = [];
+  let successCount = 0;
 
   for (const params of queries) {
     try {
       const response = await fetchNewsDataArticles(params);
       incrementUsage(1);
+      successCount++;
       articles.push(...response.results.map(convertNewsDataArticle).filter((a): a is NewsArticle => a !== null));
     } catch (error) {
       console.warn('Personalized fetch query failed:', error);
     }
   }
 
+  // Only charge the user's daily fetch when at least one query actually ran
+  if (successCount === 0) {
+    throw new Error('Personalized fetch failed — network or API issue');
+  }
   incrementUserFetch(uid);
   syncUsageToFirestore(uid).catch(console.warn); // fire-and-forget
 

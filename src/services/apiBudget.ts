@@ -35,7 +35,18 @@ function loadState(): BudgetState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { requestCount: 0, userFetches: {} };
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw) as Partial<BudgetState> | null;
+    // Validate shape — a legacy/corrupt value would crash every quota check
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.requestCount !== 'number' ||
+      typeof parsed.userFetches !== 'object' ||
+      parsed.userFetches === null
+    ) {
+      return { requestCount: 0, userFetches: {} };
+    }
+    return { requestCount: parsed.requestCount, userFetches: parsed.userFetches };
   } catch {
     return { requestCount: 0, userFetches: {} };
   }
@@ -55,7 +66,12 @@ function saveState(state: BudgetState): void {
 
 /** Reset counters if the stored date is not today */
 export function resetIfNewDay(): void {
-  const storedDate = localStorage.getItem(DATE_KEY);
+  let storedDate: string | null = null;
+  try {
+    storedDate = localStorage.getItem(DATE_KEY);
+  } catch {
+    return; // storage unavailable (e.g. private mode) — nothing to reset
+  }
   if (storedDate !== getToday()) {
     saveState({ requestCount: 0, userFetches: {} });
   }
