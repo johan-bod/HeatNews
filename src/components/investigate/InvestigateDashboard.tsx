@@ -135,7 +135,7 @@ export default function InvestigateDashboard() {
 
   // Sort + filter
   const displayed = useMemo(() => {
-    let list = gapOnly
+    const list = gapOnly
       ? enriched.filter(e => e.coverageGap.hasGap || e.hasGeoGap)
       : [...enriched];
 
@@ -396,7 +396,7 @@ export default function InvestigateDashboard() {
           return (
             <button
               key={cluster.articles[0]?.id}
-              onClick={() => openStory({ cluster, lead, potential, timeline, coverageGap, hasGeoGap, topSources, topics, langCount })}
+              onClick={() => openStory({ cluster, lead, potential, timeline, coverageGap, hasGeoGap, topSources, topics, langCount, staleHours })}
               className="w-full text-left p-4 rounded-xl border border-ivory-200/8 bg-ivory-200/[0.02] hover:bg-ivory-200/[0.05] hover:border-ivory-200/15 transition-all group"
             >
               {/* Top row: heat bar + badges + timeline */}

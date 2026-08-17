@@ -72,7 +72,12 @@ export interface BriefJSON {
     lead_url: string;
     potential: StoryPotential;
     heat_score: number;
-    timeline: ReturnType<typeof computeTimeline>;
+    timeline: {
+      first: string;
+      latest: string;
+      duration_hours: number;
+      status: TimelineInfo['status'];
+    } | null;
   };
   coverage: {
     total_articles: number;

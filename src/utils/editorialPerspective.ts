@@ -167,7 +167,7 @@ export function analyzeEditorialPerspective(articles: NewsArticle[]): Perspectiv
 
     // Clean up internal _type field and cap at 8
     for (const angle of uniqueAngles) {
-      delete (angle as Record<string, unknown>)['_type'];
+      delete (angle as unknown as Record<string, unknown>)['_type'];
     }
     uniqueAngles.splice(8);
 

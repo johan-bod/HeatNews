@@ -505,9 +505,8 @@ export default function InvestigatePage() {
           const topics = cluster.articles
             .flatMap(a => [a.primaryTopic, ...(a.secondaryTopics ?? [])])
             .filter((t): t is string => !!t);
-          const topicCounts = topics.reduce<Record<string, number>>((acc, t) => {
-            acc[t] = (acc[t] ?? 0) + 1; return acc;
-          }, {});
+          const topicCounts: Record<string, number> = {};
+          for (const t of topics) topicCounts[t] = (topicCounts[t] ?? 0) + 1;
           const topTopics = Object.entries(topicCounts)
             .sort((a, b) => b[1] - a[1])
             .slice(0, 10)

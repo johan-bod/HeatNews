@@ -13,7 +13,7 @@ function makeItem(id: string, tier: string): ClusterArticleItem {
       publishedAt: new Date().toISOString(),
       source: { name: `Source ${id}`, url: `https://source${id}.com` },
     } as NewsArticle,
-    tier: tier as any,
+    tier: tier as ClusterArticleItem['tier'],
     tierLabel: tier,
     tierColor: `text-${tier}`,
   };

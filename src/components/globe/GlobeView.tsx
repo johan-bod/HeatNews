@@ -1,8 +1,8 @@
 import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import * as THREE from 'three';
-import Globe from 'globe.gl';
+import Globe, { type GlobeInstance } from 'globe.gl';
 import { feature } from 'topojson-client';
-import type { Topology, GeometryObject } from 'topojson-specification';
+import type { Topology, GeometryCollection } from 'topojson-specification';
 import type { NewsArticle } from '@/types/news';
 import type { PreferenceLocation } from '@/types/preferences';
 import type { StoryCluster } from '@/utils/topicClustering';
@@ -26,14 +26,6 @@ interface GeoFeature {
   type: string;
   geometry: object;
   properties: Record<string, unknown>;
-}
-
-// Subset of Three.js OrbitControls we actually use
-interface OrbitControls {
-  noZoom: boolean;
-  minDistance: number;
-  maxDistance: number;
-  addEventListener: (event: string, listener: () => void) => void;
 }
 
 interface GlobeViewProps {
@@ -76,7 +68,7 @@ export default function GlobeView({
   selectedScale = 'all',
 }: GlobeViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const globeRef = useRef<ReturnType<typeof Globe> | null>(null);
+  const globeRef = useRef<GlobeInstance | null>(null);
   const countryPolygonsRef = useRef<GeoFeature[]>([]);
   const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
@@ -124,9 +116,9 @@ export default function GlobeView({
   // Toggle globe zoom controls based on active state
   useEffect(() => {
     if (!globeRef.current || isMobile) return;
-    const controls = globeRef.current.controls() as OrbitControls;
+    const controls = globeRef.current.controls();
     if (controls) {
-      controls.noZoom = !isActive;
+      controls.enableZoom = isActive;
     }
   }, [isActive, isMobile]);
 
@@ -153,7 +145,7 @@ export default function GlobeView({
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const globe = Globe()(containerRef.current)
+    const globe = new Globe(containerRef.current)
       .globeImageUrl('')
       .backgroundColor('rgba(0,0,0,0)')
       .showAtmosphere(true)
@@ -223,8 +215,8 @@ export default function GlobeView({
     fetch('https://unpkg.com/world-atlas@2/countries-110m.json')
       .then(res => res.json())
       .then((topology: Topology) => {
-        const countries = feature(topology, topology.objects.countries as GeometryObject);
-        countryPolygonsRef.current = countries.features;
+        const countries = feature(topology, topology.objects.countries as GeometryCollection);
+        countryPolygonsRef.current = countries.features as unknown as GeoFeature[];
         // Initial polygon render (will be updated by mergedPolygons effect)
         globe
           .polygonsData(countries.features)
@@ -249,13 +241,13 @@ export default function GlobeView({
     globe.pointOfView({ lat: 46.5, lng: 2.5, altitude: 0.8 }, 0);
 
     // Set zoom distance limits + dormant state
-    const controls = globe.controls() as OrbitControls;
+    const controls = globe.controls();
     if (controls) {
       const radius = globe.getGlobeRadius();
       controls.minDistance = radius * 1.02;
       controls.maxDistance = radius * 4.5;
       if (!isMobile) {
-        controls.noZoom = true;
+        controls.enableZoom = false;
       }
     }
 
