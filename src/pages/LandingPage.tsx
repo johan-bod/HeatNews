@@ -279,6 +279,8 @@ export default function LandingPage() {
                   <li><Link to="/pricing" className="font-body text-sm text-ivory-200/40 hover:text-amber-400 transition-colors">Pricing</Link></li>
                   <li><a href="mailto:contact@heatstory.app" className="font-body text-sm text-ivory-200/40 hover:text-amber-400 transition-colors">Contact</a></li>
                   <li><a href="https://github.com/johan-bod/HeatNews" target="_blank" rel="noopener noreferrer" className="font-body text-sm text-ivory-200/40 hover:text-amber-400 transition-colors">GitHub</a></li>
+                  <li><Link to="/privacy" className="font-body text-sm text-ivory-200/40 hover:text-amber-400 transition-colors">Privacy</Link></li>
+                  <li><Link to="/terms" className="font-body text-sm text-ivory-200/40 hover:text-amber-400 transition-colors">Terms</Link></li>
                 </ul>
               </div>
               <div>

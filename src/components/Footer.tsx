@@ -43,10 +43,14 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="border-t border-amber-200/20 mt-10 pt-6 text-center">
+        <div className="border-t border-amber-200/20 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-6">
           <p className="font-body text-xs text-navy-700/35">
             &copy; {new Date().getFullYear()} HeatStory. Built with real-time data.
           </p>
+          <div className="flex gap-4">
+            <Link to="/privacy" className="font-body text-xs text-navy-700/35 hover:text-amber-600 transition-colors">Privacy</Link>
+            <Link to="/terms" className="font-body text-xs text-navy-700/35 hover:text-amber-600 transition-colors">Terms</Link>
+          </div>
         </div>
       </div>
     </footer>

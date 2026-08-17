@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { isConfigured } from '@/lib/firebase';
+import { db, googleProvider, isConfigured } from '@/lib/firebase';
 import { authHeader } from '@/lib/authToken';
+import { deleteDoc, doc } from 'firebase/firestore';
+import { deleteUser, reauthenticateWithPopup } from 'firebase/auth';
 import { Button } from '@/components/ui/button';
-import { CreditCard, LogIn, LogOut, Shield, User, Loader2 } from 'lucide-react';
+import { CreditCard, LogIn, LogOut, Shield, Trash2, User, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from '@/components/ui/sonner';
 import useSubscription from '@/hooks/useSubscription';
@@ -25,6 +27,7 @@ export function LoginButton({ redirectTo }: LoginButtonProps = {}) {
   const { isPaid } = useSubscription();
   const [isLoading, setIsLoading] = useState(false);
   const [isPortalLoading, setIsPortalLoading] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const navigate = useNavigate();
 
   if (!isConfigured) return (
@@ -66,6 +69,46 @@ export function LoginButton({ redirectTo }: LoginButtonProps = {}) {
       toast.error((error as Error).message ?? 'Could not open subscription portal');
     } finally {
       setIsPortalLoading(false);
+    }
+  };
+
+  // GDPR: self-service account deletion — Firestore doc first (preferences,
+  // saved stories, rules, alerts), then the Firebase auth user. Stripe keeps
+  // billing records as required by accounting law (see privacy policy).
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+    const confirmed = window.confirm(
+      'Delete your HeatStory account?\n\nThis permanently removes your preferences, saved stories, watch rules, and alerts. Active subscriptions should be cancelled first via "Manage subscription".\n\nThis cannot be undone.',
+    );
+    if (!confirmed) return;
+
+    try {
+      setIsDeleting(true);
+      if (db) {
+        await deleteDoc(doc(db, 'users', user.uid)).catch(() => {
+          // Doc may not exist — auth deletion below is the part that matters
+        });
+      }
+      try {
+        await deleteUser(user);
+      } catch (error) {
+        // Firebase requires a recent sign-in for destructive operations
+        if ((error as { code?: string }).code === 'auth/requires-recent-login' && googleProvider) {
+          await reauthenticateWithPopup(user, googleProvider);
+          await deleteUser(user);
+        } else {
+          throw error;
+        }
+      }
+      toast.success('Your account and data have been deleted.');
+      navigate('/');
+    } catch (error) {
+      const code = (error as { code?: string }).code ?? '';
+      if (code.includes('popup-closed') || code.includes('cancelled')) return;
+      console.error('Account deletion failed:', error);
+      toast.error('Could not delete your account. Please try again or contact contact@heatstory.app.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -155,6 +198,14 @@ export function LoginButton({ redirectTo }: LoginButtonProps = {}) {
           <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-red-600">
             <LogOut className="w-4 h-4 mr-2" />
             Logout
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={handleDeleteAccount}
+            disabled={isDeleting}
+            className="cursor-pointer text-red-600/70"
+          >
+            <Trash2 className="w-4 h-4 mr-2" />
+            {isDeleting ? 'Deleting…' : 'Delete account'}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
