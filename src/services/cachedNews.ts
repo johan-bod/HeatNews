@@ -1,6 +1,5 @@
 import type { NewsArticle } from '@/types/news';
 import { fetchNewsDataArticles, convertNewsDataArticle } from './newsdata-api';
-import { geocodeArticles } from '@/utils/geocoding';
 import { inferArticleOrigins, loadCoreGazetteer } from '@/utils/geoInference';
 import { analyzeArticleHeat, heatLevelToColor } from '@/utils/topicClustering';
 import { indexArticleTopics } from '@/utils/topicIndexer';
@@ -45,9 +44,11 @@ const BACKGROUND_REFRESH_CHECK_INTERVAL = 5 * 60 * 1000; // 5 minutes
  * Shared processing: geocode, infer origins, assign scale, compute heat colors
  */
 async function processArticles(articles: NewsArticle[], scale: ArticleScale): Promise<NewsArticle[]> {
-  let processed = geocodeArticles(articles);
+  // Single geo path: dateline → NLP → gazetteer → outlet reach → centroid.
+  // (A parallel substring-scan geocoder used to run first and claim most
+  // articles with far lower precision — removed.)
   await loadCoreGazetteer();
-  processed = inferArticleOrigins(processed);
+  let processed = inferArticleOrigins(articles);
   processed = processed.map(a => {
     const topics = indexArticleTopics(a, a.language || 'en');
     return {

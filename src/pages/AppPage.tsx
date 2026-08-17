@@ -16,9 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { LoginButton } from '@/components/LoginButton';
 import useSubscription from '@/hooks/useSubscription';
 import { searchAndFilterNews } from '@/services/newsdata-api';
-import { geocodeArticles } from '@/utils/geocoding';
-import { analyzeArticleHeat, heatLevelToColor } from '@/utils/topicClustering';
-import type { StoryCluster } from '@/utils/topicClustering';
+import { inferArticleOrigins, loadCoreGazetteer } from '@/utils/geoInference';
 import { useClusteringWorker } from '@/hooks/useClusteringWorker';
 import { indexArticleTopics } from '@/utils/topicIndexer';
 import type { NewsArticle } from '@/types/news';
@@ -39,42 +37,26 @@ const GuideTour = lazy(() => import('@/components/GuideTour'));
 type ArticleScale = 'local' | 'regional' | 'national' | 'international';
 type ScaleFilter = 'all' | ArticleScale;
 
-// KNOWN ISSUE (L18): runs on main thread — can cause brief jank on large sets.
-// Long-term fix: route through useClusteringWorker (same pattern as initial load).
-function processFilteredArticles(
+// Geo + scale + topics only. No clustering here: the worker re-clusters the
+// merged article set moments later and its heat overlay overwrites anything
+// computed on the main thread (which used to cause search jank).
+async function processFilteredArticles(
   articles: NewsArticle[],
   scale: ScaleFilter
-): NewsArticle[] {
-  let processed = geocodeArticles(articles);
+): Promise<NewsArticle[]> {
+  await loadCoreGazetteer();
+  const processed = inferArticleOrigins(articles);
   const scaleValue: ArticleScale = scale === 'all' ? 'international' : scale;
 
   // Always assign a scale — articles without one are dropped by the globe's
   // altitude filter, so "all"-scope search results would render nowhere.
-  processed = processed.map(a => ({ ...a, scale: scaleValue }));
-
-  // Run topic indexer
-  processed = processed.map(a => {
+  return processed.map(a => {
     const topics = indexArticleTopics(a, a.language || 'en');
     return {
       ...a,
+      scale: scaleValue,
       primaryTopic: topics.primary || undefined,
       secondaryTopics: topics.secondary.length > 0 ? topics.secondary : undefined,
-    };
-  });
-
-  const clusters = analyzeArticleHeat(processed, scaleValue);
-  const clusterMap = new Map<string, StoryCluster>();
-  clusters.forEach(cluster => {
-    cluster.articles.forEach(a => clusterMap.set(a.id, cluster));
-  });
-
-  return processed.map(article => {
-    const cluster = clusterMap.get(article.id);
-    return {
-      ...article,
-      color: cluster ? heatLevelToColor(cluster.heatLevel) : '#94A3B8',
-      heatLevel: cluster?.heatLevel || 0,
-      coverage: cluster?.coverage || 1,
     };
   });
 }
@@ -259,98 +241,76 @@ const Index = () => {
     }
   }, []);
 
-  const handleFilterChange = useCallback(async (filters: NewsFiltersType) => {
+  // Shared engine behind filter + search — identical flows, only the API
+  // params and the "no results" message differ.
+  const runQuery = useCallback(async (
+    params: Parameters<typeof searchAndFilterNews>[0],
+    scale: ScaleFilter,
+    emptyMessage: string,
+  ) => {
     const seq = ++searchSeqRef.current;
     try {
       setIsSearching(true);
       setError(null);
-      setCurrentFilters(filters);
-      setSelectedScale(filters.scale);
+      setSelectedScale(scale);
 
-      const filteredArticles = await searchAndFilterNews({
+      const results = await searchAndFilterNews(params);
+      if (seq !== searchSeqRef.current) return; // superseded by a newer request
+
+      const processed = await processFilteredArticles(results, scale);
+      if (seq !== searchSeqRef.current) return;
+
+      if (processed.length === 0) {
+        setError(new Error(emptyMessage));
+        setSearchResultIds(null);
+        return;
+      }
+
+      setSearchResultIds(new Set(processed.map(a => a.id)));
+
+      // Merge new results into base articles
+      const merged = [...baseArticlesRef.current];
+      for (const article of processed) {
+        if (!merged.find(a => a.id === article.id)) {
+          merged.push(article);
+        }
+      }
+      setAllArticles(merged);
+      setLastUpdated(new Date());
+
+      if (globeFlyToResults) globeFlyToResults(processed);
+    } catch (err) {
+      console.error('News query failed:', err);
+      setError(err as Error);
+    } finally {
+      setIsSearching(false);
+    }
+  }, [globeFlyToResults]);
+
+  const handleFilterChange = useCallback((filters: NewsFiltersType) => {
+    setCurrentFilters(filters);
+    return runQuery(
+      {
         countries: filters.countries,
         languages: filters.languages,
         categories: filters.categories,
         scale: filters.scale,
         prioritydomain: filters.prioritydomain,
         size: 10,
-      });
-      if (seq !== searchSeqRef.current) return; // superseded by a newer request
+      },
+      filters.scale,
+      'No articles found for these filters',
+    );
+  }, [runQuery]);
 
-      const processed = processFilteredArticles(filteredArticles, filters.scale);
-
-      if (processed.length === 0) {
-        setError(new Error('No articles found for these filters'));
-        setSearchResultIds(null);
-        return;
-      }
-
-      const resultIds = new Set(processed.map(a => a.id));
-      setSearchResultIds(resultIds);
-
-      // Merge new results into base articles
-      const merged = [...baseArticlesRef.current];
-      for (const article of processed) {
-        if (!merged.find(a => a.id === article.id)) {
-          merged.push(article);
-        }
-      }
-      setAllArticles(merged);
-      setLastUpdated(new Date());
-
-      if (globeFlyToResults) globeFlyToResults(processed);
-    } catch (err) {
-      console.error('Failed to filter news:', err);
-      setError(err as Error);
-    } finally {
-      setIsSearching(false);
-    }
-  }, [globeFlyToResults]);
-
-  const handleSearch = useCallback(async (search: SearchParams) => {
-    const seq = ++searchSeqRef.current;
-    try {
-      setIsSearching(true);
-      setError(null);
-      setCurrentSearch(search);
-      setSelectedScale(search.scale);
-
-      const searchedArticles = await searchAndFilterNews({
-        query: search.query,
-        scale: search.scale,
-        size: 10,
-      });
-      if (seq !== searchSeqRef.current) return; // superseded by a newer request
-
-      const processed = processFilteredArticles(searchedArticles, search.scale);
-
-      if (processed.length === 0) {
-        setError(new Error(`No articles found for "${search.query}"`));
-        setSearchResultIds(null);
-        return;
-      }
-
-      const resultIds = new Set(processed.map(a => a.id));
-      setSearchResultIds(resultIds);
-
-      // Merge new results into base articles
-      const merged = [...baseArticlesRef.current];
-      for (const article of processed) {
-        if (!merged.find(a => a.id === article.id)) {
-          merged.push(article);
-        }
-      }
-      setAllArticles(merged);
-      setLastUpdated(new Date());
-
-      if (globeFlyToResults) globeFlyToResults(processed);
-    } catch (err) {
-      console.error('Failed to search news:', err);
-      setError(err as Error);
-    } finally {
-      setIsSearching(false);
-    }
-  }, [globeFlyToResults]);
+  const handleSearch = useCallback((search: SearchParams) => {
+    setCurrentSearch(search);
+    return runQuery(
+      { query: search.query, scale: search.scale, size: 10 },
+      search.scale,
+      `No articles found for "${search.query}"`,
+    );
+  }, [runQuery]);
 
   // Stable identity is load-bearing: an inline prop here re-fires GlobeView's
   // [onFlyToReady] effect every render, which stores fresh closures via
