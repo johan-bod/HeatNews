@@ -299,7 +299,7 @@ export default function GlobeView({
     // Track zoom changes — debounced to avoid React re-renders every animation frame.
     // During pan or auto-rotation altitude doesn't change, so we skip those entirely.
     // During zoom we debounce 200 ms so expensive memos only fire once per gesture.
-    globe.controls().addEventListener('change', () => {
+    const handleControlsChange = () => {
       autoRotation.onUserInteraction();
       const newAlt = globe.pointOfView().altitude;
       // Skip if altitude hasn't meaningfully changed (pan / auto-rotation frames)
@@ -309,7 +309,8 @@ export default function GlobeView({
         prevAltRef.current = newAlt;
         setAltitude(newAlt);
       }, 200);
-    });
+    };
+    globe.controls().addEventListener('change', handleControlsChange);
 
     globeRef.current = globe;
 
@@ -326,7 +327,14 @@ export default function GlobeView({
     return () => {
       resizeObserver.disconnect();
       if (altTimerRef.current) clearTimeout(altTimerRef.current);
+      globe.controls().removeEventListener('change', handleControlsChange);
       globe.pauseAnimation();
+      // Release the WebGL context — browsers cap live contexts (~16) and
+      // repeated remounts (route changes, StrictMode) would exhaust them.
+      const renderer = globe.renderer();
+      (globe as unknown as { _destructor?: () => void })._destructor?.();
+      renderer?.dispose();
+      renderer?.forceContextLoss();
       globeRef.current = null;
       const canvas = containerEl.querySelector('canvas');
       if (canvas) canvas.remove();

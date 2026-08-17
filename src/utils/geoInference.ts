@@ -94,27 +94,35 @@ function normalize(name: string): string {
 }
 
 let gazetteer: Map<string, GazetteerEntry[]> | null = null;
+let gazetteerLoading: Promise<Map<string, GazetteerEntry[]>> | null = null;
 
 /**
  * Load the core gazetteer from public/data/ via fetch.
- * Returns the cached Map if already loaded.
+ * Memoizes the in-flight promise too — concurrent callers at startup would
+ * otherwise each issue their own network request.
  */
-export async function loadCoreGazetteer(): Promise<Map<string, GazetteerEntry[]>> {
-  if (gazetteer) return gazetteer;
+export function loadCoreGazetteer(): Promise<Map<string, GazetteerEntry[]>> {
+  if (gazetteer) return Promise.resolve(gazetteer);
+  if (gazetteerLoading) return gazetteerLoading;
 
-  try {
-    const response = await fetch('/data/gazetteer-core.json');
-    if (!response.ok) {
+  gazetteerLoading = (async () => {
+    try {
+      const response = await fetch('/data/gazetteer-core.json');
+      if (!response.ok) {
+        gazetteer = new Map();
+        return gazetteer;
+      }
+      const data = (await response.json()) as Record<string, GazetteerEntry[]>;
+      gazetteer = new Map(Object.entries(data));
+    } catch {
       gazetteer = new Map();
-      return gazetteer;
+    } finally {
+      gazetteerLoading = null;
     }
-    const data = (await response.json()) as Record<string, GazetteerEntry[]>;
-    gazetteer = new Map(Object.entries(data));
-  } catch {
-    gazetteer = new Map();
-  }
+    return gazetteer!;
+  })();
 
-  return gazetteer;
+  return gazetteerLoading;
 }
 
 // Eagerly start loading the core gazetteer when this module is imported.
@@ -270,14 +278,16 @@ function resolveArticleOrigin(article: NewsArticle): NewsArticle {
         };
       }
     }
-    // Try without country constraint (Priority 2)
+    // Try without country constraint (Priority 2). Reaching this branch means
+    // the country-constrained lookup already failed, so a match here
+    // contradicts the article's stated country — that is *inferred*, not exact.
     const entryNoCountry = lookupGazetteer(candidate.name);
     if (entryNoCountry) {
       return {
         ...article,
         coordinates: { lat: entryNoCountry.lat, lng: entryNoCountry.lng },
         location: entryNoCountry.name,
-        locationConfidence: countryConstraint ? 'exact' : 'inferred',
+        locationConfidence: 'inferred',
       };
     }
   }

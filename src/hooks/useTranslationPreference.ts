@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 const PREF_KEY = 'ht-trans-pref';
 
@@ -16,40 +16,52 @@ function detectDefault(): boolean {
   }
 }
 
+// ── Tiny external store so every hook instance shares one value ───────────────
+// (Per-instance useState meant toggling one article card left every other
+// mounted card showing the old setting.)
+
+let current: boolean = (() => {
+  try {
+    const stored = localStorage.getItem(PREF_KEY);
+    if (stored !== null) return stored === 'en';
+  } catch { /* localStorage unavailable */ }
+  const defaultVal = detectDefault();
+  try { localStorage.setItem(PREF_KEY, defaultVal ? 'en' : 'original'); } catch { /* noop */ }
+  return defaultVal;
+})();
+
+const listeners = new Set<() => void>();
+
+function setPreference(v: boolean) {
+  current = v;
+  try { localStorage.setItem(PREF_KEY, v ? 'en' : 'original'); } catch { /* noop */ }
+  for (const l of listeners) l();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const getSnapshot = () => current;
+
 /**
  * Global, persisted translation preference.
  * Returns whether to show English translations (true) or originals (false).
  *
  * First visit: auto-detected from navigator.language.
  * Subsequent visits: restored from localStorage.
- * Changing the preference persists immediately.
+ * Changing the preference updates every mounted consumer instantly.
  */
 export function useTranslationPreference(): {
   showTranslations: boolean;
   toggle: () => void;
   setShowTranslations: (v: boolean) => void;
 } {
-  const [showTranslations, _set] = useState<boolean>(() => {
-    try {
-      const stored = localStorage.getItem(PREF_KEY);
-      if (stored !== null) return stored === 'en';
-    } catch {
-      // localStorage unavailable
-    }
-    const defaultVal = detectDefault();
-    // Persist the detected default so it doesn't re-detect on next load
-    try { localStorage.setItem(PREF_KEY, defaultVal ? 'en' : 'original'); } catch { /* noop */ }
-    return defaultVal;
-  });
+  const showTranslations = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
-  const setShowTranslations = useCallback((v: boolean) => {
-    _set(v);
-    try { localStorage.setItem(PREF_KEY, v ? 'en' : 'original'); } catch { /* noop */ }
-  }, []);
-
-  const toggle = useCallback(() => {
-    setShowTranslations(!showTranslations);
-  }, [showTranslations, setShowTranslations]);
+  const setShowTranslations = useCallback((v: boolean) => setPreference(v), []);
+  const toggle = useCallback(() => setPreference(!current), []);
 
   return { showTranslations, toggle, setShowTranslations };
 }

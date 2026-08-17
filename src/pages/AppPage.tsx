@@ -17,7 +17,7 @@ import { LoginButton } from '@/components/LoginButton';
 import useSubscription from '@/hooks/useSubscription';
 import { searchAndFilterNews } from '@/services/newsdata-api';
 import { geocodeArticles } from '@/utils/geocoding';
-import { analyzeArticleHeat, getArticleColor } from '@/utils/topicClustering';
+import { analyzeArticleHeat, heatLevelToColor } from '@/utils/topicClustering';
 import type { StoryCluster } from '@/utils/topicClustering';
 import { useClusteringWorker } from '@/hooks/useClusteringWorker';
 import { indexArticleTopics } from '@/utils/topicIndexer';
@@ -72,7 +72,7 @@ function processFilteredArticles(
     const cluster = clusterMap.get(article.id);
     return {
       ...article,
-      color: cluster ? getArticleColor(article, clusters) : '#94A3B8',
+      color: cluster ? heatLevelToColor(cluster.heatLevel) : '#94A3B8',
       heatLevel: cluster?.heatLevel || 0,
       coverage: cluster?.coverage || 1,
     };

@@ -2,7 +2,7 @@ import type { NewsArticle } from '@/types/news';
 import { fetchNewsDataArticles, convertNewsDataArticle } from './newsdata-api';
 import { geocodeArticles } from '@/utils/geocoding';
 import { inferArticleOrigins, loadCoreGazetteer } from '@/utils/geoInference';
-import { analyzeArticleHeat, getArticleColor } from '@/utils/topicClustering';
+import { analyzeArticleHeat, heatLevelToColor } from '@/utils/topicClustering';
 import { indexArticleTopics } from '@/utils/topicIndexer';
 import { setCacheData, getCacheData, getCacheMetadata, getRotationIndex, setRotationIndex } from '@/utils/cache';
 import { buildRefreshQueries, toSearchParams } from './sharedPool';
@@ -69,7 +69,7 @@ async function processArticles(articles: NewsArticle[], scale: ArticleScale): Pr
     const cluster = clusterMap.get(article.id);
     return {
       ...article,
-      color: cluster ? getArticleColor(article, clusters) : '#6B7280',
+      color: cluster ? heatLevelToColor(cluster.heatLevel) : '#6B7280',
       heatLevel: cluster?.heatLevel || 0,
       coverage: cluster?.coverage || 1,
     };

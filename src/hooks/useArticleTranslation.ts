@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { getCachedTranslation, translateArticle } from '@/services/translationService';
 import { useTranslationPreference } from '@/hooks/useTranslationPreference';
 import type { NewsArticle } from '@/types/news';
@@ -37,16 +37,27 @@ export function useArticleTranslation(article: NewsArticle): ArticleTranslation 
   );
   const [isTranslating, setIsTranslating] = useState(false);
 
+  // When a component instance is reused for a different article (list rows),
+  // drop the previous article's translation instead of rendering it.
+  const prevIdRef = useRef(article.id);
+  if (prevIdRef.current !== article.id) {
+    prevIdRef.current = article.id;
+    setTrans(needsTranslation ? getCachedTranslation(article.id) : null);
+  }
+
   useEffect(() => {
-    if (!needsTranslation || trans) return;
+    if (!needsTranslation) return;
 
     // Only fetch from DeepL if the user wants translations
     if (!showTranslations) return;
+    if (getCachedTranslation(article.id)) return;
 
+    let cancelled = false;
     setIsTranslating(true);
     translateArticle(article.id, article.title, article.description, lang)
-      .then(result => { if (result) setTrans(result); })
-      .finally(() => setIsTranslating(false));
+      .then(result => { if (result && !cancelled) setTrans(result); })
+      .finally(() => { if (!cancelled) setIsTranslating(false); });
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [article.id, showTranslations]);
 

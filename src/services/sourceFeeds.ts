@@ -139,10 +139,21 @@ export async function fetchAllFeeds(uid: string, feeds: SourceFeed[]): Promise<N
 
   const results = await Promise.allSettled(active.map(fetchOneFeed));
 
+  // For feeds that errored, keep their previously cached articles instead of
+  // silently wiping them for the next hour.
+  const prev = lsGet<ArticleCache>(LS_ARTICLES(uid));
   const all: NewsArticle[] = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled') all.push(...r.value.articles);
-  }
+  results.forEach((r, i) => {
+    const feedId = active[i].id;
+    if (r.status === 'fulfilled' && !r.value.error) {
+      all.push(...r.value.articles);
+    } else {
+      if (r.status === 'fulfilled' && r.value.error) {
+        console.warn(`[sourceFeeds] Feed "${active[i].label}" failed: ${r.value.error}`);
+      }
+      all.push(...(prev?.articles.filter(a => a.feedId === feedId) ?? []));
+    }
+  });
 
   setCachedFeedArticles(uid, all);
   return all;

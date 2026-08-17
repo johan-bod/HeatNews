@@ -59,13 +59,19 @@ function buildState(data: Record<string, unknown> | undefined): SubscriptionStat
 }
 
 export default function useSubscription(): SubscriptionState {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  // Stay in loading state until auth resolves — otherwise the first paint
+  // reports "free" and paid-gated hooks briefly run with free-tier limits.
   const [state, setState] = useState<SubscriptionState>({
     ...DEFAULT_STATE,
-    isLoading: !!user,
+    isLoading: true,
   });
 
   useEffect(() => {
+    if (authLoading) {
+      setState((prev) => (prev.isLoading ? prev : { ...prev, isLoading: true }));
+      return;
+    }
     if (!user || !db) {
       setState({ ...DEFAULT_STATE, isLoading: false });
       return;
@@ -88,7 +94,7 @@ export default function useSubscription(): SubscriptionState {
     );
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, authLoading]);
 
   return state;
 }
