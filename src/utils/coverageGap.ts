@@ -10,12 +10,14 @@ export interface CoverageGapResult {
   imbalanceNote: string | null;
 }
 
-const NO_GAP: CoverageGapResult = {
+// Frozen — returned by reference from many call sites; a caller mutating it
+// would corrupt every subsequent result.
+const NO_GAP: CoverageGapResult = Object.freeze({
   hasGap: false,
-  missingTiers: [],
+  missingTiers: Object.freeze([]) as unknown as CredibilityTier[],
   gapLabel: '',
   imbalanceNote: null,
-};
+});
 
 export function analyzeCoverageGap(cluster: StoryCluster): CoverageGapResult {
   const tierCounts = new Map<CredibilityTier, number>();

@@ -122,5 +122,13 @@ export function buildPersonalizedQueries(prefs: UserPreferences): NewsDataSearch
     });
   }
 
-  return queries;
+  // Dedupe: when few distinct categories exist, the split halves collapse to
+  // the same fallback and would burn quota on identical requests.
+  const seen = new Set<string>();
+  return queries.filter(q => {
+    const sig = JSON.stringify(q);
+    if (seen.has(sig)) return false;
+    seen.add(sig);
+    return true;
+  });
 }

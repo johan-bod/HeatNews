@@ -29,10 +29,16 @@ export function useHeatSnapshot(entries: ReadonlyArray<{ id: string; heat: numbe
   // Load previous snapshot once on mount (before clusters are committed back)
   const prevSnapshot = useRef<Record<string, number>>(loadSnapshot(uid));
   const committed = useRef(false);
+  const loadedUidRef = useRef(uid);
 
-  // Commit current state after first real render (not on every update).
-  // committed is reset per uid so that each new user session gets a fresh snapshot.
+  // On user switch (anon → signed-in), reload the baseline for the NEW uid —
+  // otherwise deltas compare against the previous identity's snapshot and the
+  // immediate save overwrites the new user's baseline with no delta shown.
   useEffect(() => {
+    if (loadedUidRef.current !== uid) {
+      loadedUidRef.current = uid;
+      prevSnapshot.current = loadSnapshot(uid);
+    }
     committed.current = false;
   }, [uid]);
 

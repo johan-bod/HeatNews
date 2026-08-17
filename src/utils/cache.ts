@@ -41,23 +41,51 @@ export function setCacheData<T>(
     },
   };
 
+  const serialized = JSON.stringify(cacheEntry);
   try {
-    localStorage.setItem(
-      `${CACHE_PREFIX}${key}`,
-      JSON.stringify(cacheEntry)
-    );
+    localStorage.setItem(`${CACHE_PREFIX}${key}`, serialized);
   } catch (error) {
     console.error('Failed to save to cache:', error);
-    // If localStorage is full, clear old entries
+    // Quota pressure: expired-only cleanup usually frees nothing (all news
+    // caches share one TTL), so evict oldest cache entries until the write
+    // fits — losing stale data beats silently dropping fresh data.
     clearExpiredCache();
-    // Try again
+    evictOldestUntilFits(`${CACHE_PREFIX}${key}`, serialized);
+  }
+}
+
+/** Evict oldest cache entries (by timestamp) until setItem succeeds. */
+function evictOldestUntilFits(fullKey: string, serialized: string): void {
+  for (let attempt = 0; attempt < 8; attempt++) {
     try {
-      localStorage.setItem(
-        `${CACHE_PREFIX}${key}`,
-        JSON.stringify(cacheEntry)
-      );
-    } catch (retryError) {
-      console.error('Failed to save to cache after cleanup:', retryError);
+      localStorage.setItem(fullKey, serialized);
+      return;
+    } catch {
+      const entries: { key: string; timestamp: number }[] = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.startsWith(CACHE_PREFIX) || k === fullKey) continue;
+          try {
+            const parsed = JSON.parse(localStorage.getItem(k) ?? '') as CachedNewsData<unknown>;
+            entries.push({ key: k, timestamp: parsed.metadata?.timestamp ?? 0 });
+          } catch {
+            entries.push({ key: k, timestamp: 0 }); // corrupt — evict first
+          }
+        }
+      } catch {
+        return; // storage unavailable entirely
+      }
+      if (entries.length === 0) {
+        console.error('Failed to save to cache: quota exceeded with nothing left to evict');
+        return;
+      }
+      entries.sort((a, b) => a.timestamp - b.timestamp);
+      try {
+        localStorage.removeItem(entries[0].key);
+      } catch {
+        return;
+      }
     }
   }
 }

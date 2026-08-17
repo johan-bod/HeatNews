@@ -24,7 +24,10 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Deny everything else by default
+    // Deny everything else by default.
+    // Note: apiUsage/{day} (server-side request budgeting, written by
+    // /api/news via the Admin SDK) intentionally falls under this deny —
+    // clients must never be able to read or reset the counters.
     match /{document=**} {
       allow read, write: if false;
     }

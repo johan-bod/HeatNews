@@ -28,7 +28,12 @@ export interface BudgetState {
 }
 
 function getToday(): string {
-  return new Date().toISOString().split('T')[0];
+  // Local date, not UTC — a user-facing "daily" quota should reset at the
+  // user's midnight, not at 4pm PST / 2am AEST.
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
 function loadState(): BudgetState {

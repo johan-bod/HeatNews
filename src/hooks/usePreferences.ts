@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   loadPreferences,
@@ -28,29 +28,50 @@ export function usePreferences(): UsePreferencesReturn {
   const { user } = useAuth();
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [isLoading, setIsLoading] = useState(!!user);
+  // Mirror of the latest preferences — updatePreferences reads from here so
+  // two back-to-back updates (setTopics then setLocations) don't each start
+  // from the same stale closure and lose the first write.
+  const prefsRef = useRef(preferences);
+
+  const applyPreferences = useCallback((prefs: UserPreferences) => {
+    prefsRef.current = prefs;
+    setPreferences(prefs);
+  }, []);
 
   // Load preferences when user signs in
   useEffect(() => {
     if (!user) {
-      setPreferences(DEFAULT_PREFERENCES);
+      applyPreferences(DEFAULT_PREFERENCES);
       setIsLoading(false);
       return;
     }
 
+    // Guard against a fast user switch applying the previous user's prefs
+    let cancelled = false;
     setIsLoading(true);
     loadPreferences(user.uid)
-      .then((prefs) => setPreferences(prefs))
-      .finally(() => setIsLoading(false));
-  }, [user]);
+      .then((prefs) => {
+        if (!cancelled) applyPreferences(prefs);
+      })
+      .catch((err) => {
+        console.warn('[usePreferences] Failed to load preferences:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, applyPreferences]);
 
   const updatePreferences = useCallback(
     async (updates: Partial<UserPreferences>) => {
       if (!user) return;
-      const updated = { ...preferences, ...updates, updatedAt: Date.now() };
-      setPreferences(updated);
+      const updated = { ...prefsRef.current, ...updates, updatedAt: Date.now() };
+      applyPreferences(updated);
       await savePreferences(user.uid, updated);
     },
-    [user, preferences],
+    [user, applyPreferences],
   );
 
   const setTopics = useCallback(
