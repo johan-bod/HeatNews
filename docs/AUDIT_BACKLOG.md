@@ -1,4 +1,26 @@
-# Audit Backlog (updated 2026-08-17, end of session)
+# Audit Backlog (updated 2026-08-17, roadmap session)
+
+## Shipped since the last update
+
+- **Server-side shared pool**: cron `/api/pool-refresh` + public `/api/pool`;
+  API budget no longer scales with visitors. Requires `CRON_SECRET` env var
+  in Vercel — set it or the cron 401s and clients keep using the fallback sweep.
+- **Server-evaluated watch-rule alerts** (+ optional Resend email).
+- **Story share pages** `/s/:id` with real OG metadata.
+- **CI** (GitHub Actions: typecheck, lint, test, build).
+- **Legal**: /privacy, /terms, footer links, in-app GDPR account deletion.
+
+## Still open (product-level)
+
+- **Mobile-first layout** — the globe's tap-to-activate model is a workaround;
+  phone users need a list-first view.
+- **Freshness beyond 4 h** — hourly refresh needs a paid NewsData tier
+  (24 × 30 queries > 200/day free cap) or server-side RSS ingestion.
+- **Analytics / error tracking** — still blind in production (Plausible +
+  Sentry were the planned picks; both need accounts/keys).
+- **Alert email domain** — Resend requires a verified sending domain for
+  `RESEND_FROM`; until configured, alerts are in-app only.
+
 
 Three audit passes ran on 2026-08-17 (security, logic, complexity-vs-purpose).
 Everything critical/high plus most medium items has been fixed — see the
