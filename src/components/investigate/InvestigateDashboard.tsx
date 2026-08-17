@@ -131,7 +131,9 @@ export default function InvestigateDashboard() {
         staleHours: computeStaleHours(cluster.articles),
       };
     });
-  }, [refreshCount, showTranslations]);
+  // refreshCount is an intentional cache-invalidation trigger (data lives outside React)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshCount]);
 
   // Sort + filter
   const displayed = useMemo(() => {

@@ -347,7 +347,7 @@ const Index = () => {
     } finally {
       setIsPersonalizing(false);
     }
-  }, [user, remainingFetches, preferences]);
+  }, [user, remainingFetches, preferences, dailyFetchQuota]);
 
   const handleOnboardingComplete = useCallback(async (topics: Topic[], locations: PreferenceLocation[]) => {
     await updatePreferences({

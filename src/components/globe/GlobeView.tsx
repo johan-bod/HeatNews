@@ -315,14 +315,16 @@ export default function GlobeView({
         globe.height(containerRef.current.clientHeight);
       }
     });
-    resizeObserver.observe(containerRef.current);
+    const containerEl = containerRef.current;
+    resizeObserver.observe(containerEl);
 
     return () => {
       resizeObserver.disconnect();
-      if (containerRef.current) {
-        const canvas = containerRef.current.querySelector('canvas');
-        if (canvas) canvas.remove();
-      }
+      if (altTimerRef.current) clearTimeout(altTimerRef.current);
+      globe.pauseAnimation();
+      globeRef.current = null;
+      const canvas = containerEl.querySelector('canvas');
+      if (canvas) canvas.remove();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
