@@ -243,10 +243,13 @@ export default function PricingPage() {
     const planKey = `${tierName}_${interval}`;
     setCheckoutLoading(planKey);
     try {
+      // Identity travels in the verified ID token — the server ignores any
+      // client-supplied uid/email.
+      const idToken = await currentUser!.getIdToken();
       const response = await fetch('/api/create-checkout-session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planKey, firebaseUid: currentUser!.uid, userEmail: currentUser!.email ?? '', billingInterval: interval }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ planKey }),
       });
       if (!response.ok) {
         const err = await response.json().catch(() => ({})) as { error?: string };

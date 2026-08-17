@@ -75,6 +75,14 @@ function derivePlan(subscription: Stripe.Subscription): PlanName {
   return 'unknown';
 }
 
+// In Stripe API 2026-02-25.clover, current_period_end lives on the
+// subscription *item*, not the subscription. Reading it from the subscription
+// yields undefined, which the Firestore Admin SDK rejects — the write throws
+// and the subscription is never persisted.
+function getCurrentPeriodEnd(subscription: Stripe.Subscription): number | null {
+  return subscription.items.data[0]?.current_period_end ?? null;
+}
+
 async function upsertSubscription(
   db: ReturnType<typeof getFirestore>,
   firebaseUid: string,
@@ -90,7 +98,7 @@ async function upsertSubscription(
         subscription: {
           plan: derivePlan(subscription),
           status: subscription.status,
-          currentPeriodEnd: subscription.current_period_end,
+          currentPeriodEnd: getCurrentPeriodEnd(subscription),
           billingInterval: subscription.items.data[0]?.plan.interval ?? null,
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
         },
@@ -193,7 +201,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               subscription: {
                 plan: derivePlan(subscription),
                 status: 'canceled',
-                currentPeriodEnd: subscription.current_period_end,
+                currentPeriodEnd: getCurrentPeriodEnd(subscription),
                 billingInterval: subscription.items.data[0]?.plan.interval ?? null,
                 cancelAtPeriodEnd: subscription.cancel_at_period_end,
               },
@@ -208,9 +216,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         break;
     }
   } catch (error) {
-    // Always return 200 to Stripe even on Firestore errors to avoid
-    // Stripe flooding the logs with retries for non-Stripe failures.
-    console.error(`[stripe-webhook] Firestore error handling ${event.type}:`, error);
+    // Return 500 so Stripe retries — a swallowed Firestore failure here means
+    // a paying customer never receives their entitlement (or keeps it after
+    // cancelling) with no retry and no alert.
+    console.error(`[stripe-webhook] Persistence error handling ${event.type}:`, error);
+    return res.status(500).json({ error: 'Failed to persist subscription state' });
   }
 
   return res.status(200).json({ received: true });

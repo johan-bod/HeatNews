@@ -63,10 +63,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const apiKey = process.env.NEWSDATA_API_KEY;
   if (!apiKey) return res.status(500).json({ error: 'api_key_not_configured' });
 
+  // Allowlist the parameters the client legitimately sends — forwarding
+  // arbitrary query params would let callers inflate NewsData credit usage
+  // (size=50, full_content=1, paid-tier params, ...).
+  const ALLOWED_PARAMS = new Set([
+    'q', 'country', 'language', 'category', 'size', 'page',
+    'domain', 'domainurl', 'prioritydomain', 'excludedomain',
+  ]);
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(req.query)) {
-    if (typeof v === 'string') params.set(k, v);
+    if (typeof v === 'string' && ALLOWED_PARAMS.has(k)) params.set(k, v);
   }
+  // Cap article count per request to what the app itself uses
+  const size = parseInt(params.get('size') ?? '10', 10);
+  params.set('size', String(Number.isFinite(size) ? Math.min(Math.max(size, 1), 10) : 10));
   params.set('apikey', apiKey);
 
   res.setHeader('Access-Control-Allow-Origin', getAllowedOrigin(req));

@@ -3,6 +3,8 @@
  * API key is server-side only — requests are proxied through /api/translate.
  */
 
+import { authHeader } from '@/lib/authToken';
+
 const CACHE_PREFIX = 'ht-trans-v1-';
 const BUDGET_KEY = 'ht-trans-budget';
 
@@ -138,10 +140,16 @@ export async function translateArticle(
   const charCount = texts.reduce((sum, t) => sum + t.length, 0);
 
   try {
+    // /api/translate requires auth (protects the DeepL quota). Signed-out
+    // visitors skip the call and see original-language titles.
+    const headers = await authHeader();
+    if (!headers.Authorization) return null;
+
     const res = await fetch('/api/translate', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...headers,
       },
       body: JSON.stringify({ texts, sourceLang: lang.toUpperCase() }),
     });

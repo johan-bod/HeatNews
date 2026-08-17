@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { isConfigured } from '@/lib/firebase';
+import { authHeader } from '@/lib/authToken';
 import { Button } from '@/components/ui/button';
 import { CreditCard, LogIn, LogOut, Shield, User, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -56,8 +57,7 @@ export function LoginButton({ redirectTo }: LoginButtonProps = {}) {
       setIsPortalLoading(true);
       const res = await fetch('/api/create-portal-session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ firebaseUid: user.uid }),
+        headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
       });
       const data = await res.json() as { url?: string; error?: string };
       if (!res.ok || !data.url) throw new Error(data.error ?? 'Failed to open portal');

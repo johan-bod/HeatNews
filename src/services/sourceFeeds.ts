@@ -6,6 +6,7 @@
 
 import { doc, getDoc, setDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { authHeader } from '@/lib/authToken';
 import { parseRssFeed } from '@/utils/feedParser';
 import type { SourceFeed } from '@/types/sourceFeed';
 import type { NewsArticle } from '@/types/news';
@@ -18,10 +19,27 @@ const RSSHUB_ORIGINS = ['rsshub.app', 'rsshub.', 'rss.'];
 const CORS_PROXY     = '/api/proxy?url=';
 
 async function fetchFeedXml(url: string): Promise<string> {
-  // RSSHub and Reddit serve with CORS headers — fetch directly
-  const direct = RSSHUB_ORIGINS.some(o => url.includes(o)) || url.includes('reddit.com');
-  const target = direct ? url : `${CORS_PROXY}${encodeURIComponent(url)}`;
-  const res    = await fetch(target, { headers: { Accept: 'application/rss+xml, application/xml, text/xml, */*' } });
+  // RSSHub and Reddit serve with CORS headers — fetch directly.
+  // Match on hostname, not substring: a path like /rss.xml must not trigger
+  // a direct cross-origin fetch that then fails CORS.
+  let hostname = '';
+  try { hostname = new URL(url).hostname; } catch { /* fall through to proxy */ }
+  const direct =
+    hostname.endsWith('rsshub.app') ||
+    hostname.startsWith('rsshub.') ||
+    hostname.startsWith('rss.') ||
+    hostname.endsWith('reddit.com');
+
+  if (direct) {
+    const res = await fetch(url, { headers: { Accept: 'application/rss+xml, application/xml, text/xml, */*' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  }
+
+  // /api/proxy requires auth (feeds are a signed-in feature)
+  const res = await fetch(`${CORS_PROXY}${encodeURIComponent(url)}`, {
+    headers: { Accept: 'application/rss+xml, application/xml, text/xml, */*', ...(await authHeader()) },
+  });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();
 }
