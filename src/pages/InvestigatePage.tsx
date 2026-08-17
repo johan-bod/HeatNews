@@ -1,7 +1,8 @@
 // src/pages/InvestigatePage.tsx
 import { useMemo, useState, useEffect, lazy, Suspense } from 'react';
 import { Link, useLocation, useSearchParams, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Languages, Lock, MapPin, Rss } from 'lucide-react';
+import { AlertTriangle, Languages, Lock, MapPin, Rss, Share2 } from 'lucide-react';
+import { shareStory } from '@/utils/shareStory';
 import useSubscription from '@/hooks/useSubscription';
 import type { NewsArticle } from '@/types/news';
 import type { StoryCluster } from '@/utils/topicClustering';
@@ -212,6 +213,14 @@ export default function InvestigatePage() {
             </button>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              onClick={() => shareStory(article.id, article.title)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ivory-200/60 border border-ivory-200/15 rounded-md hover:border-amber-500/30 hover:text-amber-400 transition-colors"
+              title="Share a link that opens this story on the globe"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Share
+            </button>
             <SaveButton
               cluster={cluster} lead={article} potential={potential}
               timeline={timeline} coverageGap={coverageGap} isPaid={isPaid}

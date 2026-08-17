@@ -38,6 +38,9 @@ interface GlobeViewProps {
   preferenceLocations?: PreferenceLocation[];
   searchResultIds?: Set<string> | null;
   selectedScale?: string;
+  /** Deep-linked story to fly to and open on load (from /app?story=<id>) */
+  focusArticleId?: string | null;
+  onFocusHandled?: () => void;
 }
 
 // Spec: 300ms transition for marker fade in/out
@@ -66,6 +69,8 @@ export default function GlobeView({
   preferenceLocations = [],
   searchResultIds,
   selectedScale = 'all',
+  focusArticleId = null,
+  onFocusHandled,
 }: GlobeViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<GlobeInstance | null>(null);
@@ -371,12 +376,42 @@ export default function GlobeView({
     return () => clearTimeout(timer);
   }, [primaryLocKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Deep-linked story focus (/app?story=<id>): fly to the article and open
+  // its popup. Runs once per id; suppresses the hottest-story auto-focus.
+  const handledFocusRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusArticleId || !globeRef.current) return;
+    if (handledFocusRef.current === focusArticleId) return;
+    const target = articles.find(a => a.id === focusArticleId);
+    if (!target?.coordinates) return; // AppPage validates + clears not-found ids
+    handledFocusRef.current = focusArticleId;
+    hasAutoFocused.current = true;
+
+    const { lat, lng } = target.coordinates;
+    globeRef.current.pointOfView({ lat, lng, altitude: 0.35 }, 1400);
+    autoRotation.onUserInteraction();
+    const timer = setTimeout(() => {
+      if (!globeRef.current) return;
+      setSelectedArticle(target);
+      const coords = globeRef.current.getScreenCoords(lat, lng);
+      setPopupPosition(coords ? { x: coords.x, y: coords.y } : { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      onFocusHandled?.();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [focusArticleId, articles, autoRotation, onFocusHandled]);
+
   // Auto-focus on the hottest story cluster when data first loads.
   // Gives users an immediate close-up of what matters most rather than
   // starting far away and zooming in (which triggers lag).
   // Skipped if the user has preference locations (those set their own POV).
   useEffect(() => {
     if (hasAutoFocused.current || !globeRef.current || clusters.length === 0) return;
+
+    // A pending deep-link focus owns the camera — skip auto-focus entirely
+    if (focusArticleId) {
+      hasAutoFocused.current = true;
+      return;
+    }
 
     // If preference locations are set, let that focus take over instead
     if (preferenceLocations.length > 0) {

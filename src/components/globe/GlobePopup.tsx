@@ -2,7 +2,8 @@ import type { NewsArticle } from '@/types/news';
 import type { StoryCluster } from '@/utils/topicClustering';
 import { buildClusterArcs, countDistinctLocations } from '@/utils/arcBuilder';
 import type { ArcData } from '@/utils/arcBuilder';
-import { AlertTriangle, ExternalLink, Flame, MapPin, Rss } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Flame, MapPin, Rss, Share2 } from 'lucide-react';
+import { shareStory } from '@/utils/shareStory';
 import { resolveCredibilityByDomain, extractDomain } from '@/utils/credibilityService';
 import { getTierLabel, getTierColor, buildSourceBreakdown, getClusterArticles } from './credibilityHelpers';
 import { useNavigate } from 'react-router-dom';
@@ -226,15 +227,24 @@ export default function GlobePopup({ article, position, onClose, clusters, onSho
           </div>
         </div>
 
-        {/* Link */}
-        <a
-          href={article.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 font-body text-xs text-amber-400 hover:text-amber-300 transition-colors"
-        >
-          Read article <ExternalLink className="w-3 h-3" />
-        </a>
+        {/* Link + share */}
+        <div className="flex items-center justify-between gap-2">
+          <a
+            href={article.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 font-body text-xs text-amber-400 hover:text-amber-300 transition-colors"
+          >
+            Read article <ExternalLink className="w-3 h-3" />
+          </a>
+          <button
+            onClick={() => shareStory(article.id, displayTitle)}
+            className="flex items-center gap-1.5 font-body text-xs text-ivory-200/40 hover:text-amber-400 transition-colors"
+            title="Share a link that opens this story on the globe"
+          >
+            <Share2 className="w-3 h-3" /> Share
+          </button>
+        </div>
         {showInvestigate && (
           <button
             onClick={() => {

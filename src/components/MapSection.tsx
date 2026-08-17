@@ -15,6 +15,8 @@ interface MapSectionProps {
   preferenceLocations?: PreferenceLocation[];
   searchResultIds?: Set<string> | null;
   selectedScale?: string;
+  focusArticleId?: string | null;
+  onFocusHandled?: () => void;
 }
 
 const GlobeLoading = () => (
@@ -26,7 +28,7 @@ const GlobeLoading = () => (
   </div>
 );
 
-export default function MapSection({ articles, clusters, onFlyToReady, preferenceLocations, searchResultIds, selectedScale }: MapSectionProps) {
+export default function MapSection({ articles, clusters, onFlyToReady, preferenceLocations, searchResultIds, selectedScale, focusArticleId, onFocusHandled }: MapSectionProps) {
   const [hasWebGL, setHasWebGL] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export default function MapSection({ articles, clusters, onFlyToReady, preferenc
     <section id="globe-section" className="w-full bg-navy-900 py-0">
       <Suspense fallback={<GlobeLoading />}>
         {hasWebGL ? (
-          <GlobeView articles={articles} clusters={clusters} onFlyToReady={onFlyToReady} preferenceLocations={preferenceLocations} searchResultIds={searchResultIds} selectedScale={selectedScale} />
+          <GlobeView articles={articles} clusters={clusters} onFlyToReady={onFlyToReady} preferenceLocations={preferenceLocations} searchResultIds={searchResultIds} selectedScale={selectedScale} focusArticleId={focusArticleId} onFocusHandled={onFocusHandled} />
         ) : (
           <GlobeFallback articles={articles} />
         )}

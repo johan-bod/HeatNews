@@ -31,6 +31,7 @@ import { toast } from '@/components/ui/sonner';
 import { useLocation } from 'react-router-dom';
 import type { Topic } from '@/data/keywords/taxonomy';
 import type { PreferenceLocation } from '@/types/preferences';
+import { getStoryIdFromSearch } from '@/utils/shareStory';
 
 const OnboardingModal = lazy(() => import('@/components/onboarding/OnboardingModal'));
 const GuideTour = lazy(() => import('@/components/GuideTour'));
@@ -126,6 +127,31 @@ const Index = () => {
   const [showSoftGate, setShowSoftGate] = useState(false);
   const [isPersonalizing, setIsPersonalizing] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Shared-story deep link (/app?story=<id>) — captured once on mount
+  const [deepLinkStoryId, setDeepLinkStoryId] = useState<string | null>(
+    () => getStoryIdFromSearch(window.location.search)
+  );
+
+  const clearDeepLink = useCallback(() => {
+    setDeepLinkStoryId(null);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('story')) {
+      params.delete('story');
+      const qs = params.toString();
+      window.history.replaceState({}, '', qs ? `/app?${qs}` : '/app');
+    }
+  }, []);
+
+  // Validate the deep link once articles are in: clear it (with a heads-up)
+  // if the story has rotated out of the shared pool or has no coordinates.
+  useEffect(() => {
+    if (!deepLinkStoryId || isLoading) return;
+    const target = allArticles.find(a => a.id === deepLinkStoryId);
+    if (allArticles.length > 0 && (!target || !target.coordinates)) {
+      toast.info('That shared story is no longer in the live feed — showing the latest stories instead.');
+      clearDeepLink();
+    }
+  }, [deepLinkStoryId, isLoading, allArticles, clearDeepLink]);
 
   const articles = useMemo(() => {
     // Merge shared pool + personalized + primary source feeds, deduplicate by id
@@ -514,6 +540,8 @@ const Index = () => {
           preferenceLocations={preferences.locations}
           searchResultIds={searchResultIds}
           selectedScale={selectedScale}
+          focusArticleId={deepLinkStoryId}
+          onFocusHandled={clearDeepLink}
         />
       </ErrorBoundary>
       <GlobeLegend />
