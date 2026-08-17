@@ -212,20 +212,6 @@ export function heatLevelToColor(heat: number): string {
   return '#DC2626'; // deep red (very hot)
 }
 
-/**
- * Get color for an article based on its cluster's heat level.
- */
-export function getArticleColor(
-  article: NewsArticle,
-  clusters: StoryCluster[]
-): string {
-  for (const cluster of clusters) {
-    if (cluster.articles.some(a => a.id === article.id)) {
-      return heatLevelToColor(cluster.heatLevel);
-    }
-  }
-  return '#94A3B8';
-}
 
 /**
  * Convenience: analyze articles and return clusters.

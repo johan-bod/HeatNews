@@ -18,15 +18,7 @@ import { useGlobeInteraction } from './useGlobeInteraction';
 import GlobeOverlay from './GlobeOverlay';
 import GlobePopup from './GlobePopup';
 import GlobeTooltip from './GlobeTooltip';
-import { heatmapLayerOpacity } from '@/utils/territoryHalos';
-
-// Minimal GeoJSON feature shape returned by topojson feature()
-interface GeoFeature {
-  id: string | number;
-  type: string;
-  geometry: object;
-  properties: Record<string, unknown>;
-}
+import { heatmapLayerOpacity } from '@/utils/globeUtils';
 
 interface GlobeViewProps {
   articles: NewsArticle[];
@@ -74,7 +66,6 @@ export default function GlobeView({
 }: GlobeViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<GlobeInstance | null>(null);
-  const countryPolygonsRef = useRef<GeoFeature[]>([]);
   const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
   const [hoveredMarker, setHoveredMarker] = useState<GlobeMarkerData | null>(null);
@@ -221,8 +212,6 @@ export default function GlobeView({
       .then(res => res.json())
       .then((topology: Topology) => {
         const countries = feature(topology, topology.objects.countries as GeometryCollection);
-        countryPolygonsRef.current = countries.features as unknown as GeoFeature[];
-        // Initial polygon render (will be updated by mergedPolygons effect)
         globe
           .polygonsData(countries.features)
           .polygonCapColor(() => 'rgba(30, 42, 58, 0.6)')

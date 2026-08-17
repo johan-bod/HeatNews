@@ -52,11 +52,6 @@ export function isBudgetExceeded(): boolean {
   return getBudget().chars >= MONTHLY_CHAR_LIMIT;
 }
 
-export function getMonthlyUsage(): { chars: number; limit: number; pct: number } {
-  const { chars } = getBudget();
-  return { chars, limit: MONTHLY_CHAR_LIMIT, pct: Math.round((chars / MONTHLY_CHAR_LIMIT) * 100) };
-}
-
 // ── Translation cache ─────────────────────────────────────────────────────────
 
 const MAX_CACHE_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
