@@ -24,7 +24,9 @@ dist-ssr
 *.sln
 *.sw?
 
-# GeoNames raw data and generated gazetteers
+# GeoNames raw data (the compact generated gazetteer-core.json IS committed —
+# deploys build from git, so ignoring it shipped a build where geocoding
+# silently 404'd its data file)
 scripts/geonames-data/
-public/data/gazetteer-*.json
+public/data/gazetteer-extended.json
 .worktrees

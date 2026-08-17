@@ -97,34 +97,44 @@ function parseGeoNamesTSV(filePath: string, maxAlternates = 5): GazetteerLookup 
 }
 
 // --- Main ---
+//
+// Output: a single compact core gazetteer consumed by src/utils/geoInference.
+// Wire format per key: [name, lat, lng, country][] (pre-sorted by population,
+// population itself is dropped). Selection: worldwide cities pop >= 15000
+// plus ALL French cities (product is France-first hyperlocal). Keys that are
+// not Latin-script are dropped — the matcher only sees EN/FR/DE/ES/IT text.
 
 const GEONAMES_DIR = join(import.meta.dirname, 'geonames-data');
 const PUBLIC_DATA_DIR = join(import.meta.dirname, '..', 'public', 'data');
 
 mkdirSync(PUBLIC_DATA_DIR, { recursive: true });
 
-console.log('Building core gazetteer (cities15000)...');
-const coreLookup = parseGeoNamesTSV(join(GEONAMES_DIR, 'cities15000.txt'), 5);
-const coreKeys = Object.keys(coreLookup);
-console.log(`  ${coreKeys.length} unique name keys`);
+console.log('Building compact core gazetteer (cities1000, filtered)...');
+const lookup = parseGeoNamesTSV(join(GEONAMES_DIR, 'cities1000.txt'), 5);
+
+type CompactEntry = [string, number, number, string];
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+const latinKey = /^[a-z0-9][a-z0-9 .'-]*$/;
+
+const compact: Record<string, CompactEntry[]> = {};
+let keyCount = 0;
+for (const [key, entries] of Object.entries(lookup)) {
+  if (!latinKey.test(key)) continue;
+  const kept = entries
+    .filter(e => e.pop >= 15000 || e.country.toLowerCase() === 'fr')
+    .slice(0, 3)
+    .map((e): CompactEntry => [e.name, round3(e.lat), round3(e.lng), e.country]);
+  if (kept.length > 0) {
+    compact[key] = kept;
+    keyCount++;
+  }
+}
+console.log(`  ${keyCount} unique name keys`);
 
 writeFileSync(
   join(PUBLIC_DATA_DIR, 'gazetteer-core.json'),
-  JSON.stringify(coreLookup),
+  JSON.stringify(compact),
   'utf-8'
 );
 console.log('  → public/data/gazetteer-core.json');
-
-console.log('Building extended gazetteer (cities1000)...');
-const extendedLookup = parseGeoNamesTSV(join(GEONAMES_DIR, 'cities1000.txt'), 5);
-const extKeys = Object.keys(extendedLookup);
-console.log(`  ${extKeys.length} unique name keys`);
-
-writeFileSync(
-  join(PUBLIC_DATA_DIR, 'gazetteer-extended.json'),
-  JSON.stringify(extendedLookup),
-  'utf-8'
-);
-console.log('  → public/data/gazetteer-extended.json');
-
 console.log('Done!');

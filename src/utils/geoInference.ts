@@ -16,8 +16,13 @@ export interface GazetteerEntry {
   lat: number;
   lng: number;
   country: string;
-  pop: number;
+  /** Population — present in test fixtures; the shipped compact file drops it
+   *  (entries are pre-sorted by population at build time). */
+  pop?: number;
 }
+
+/** Compact wire format: [name, lat, lng, country], pre-sorted by population. */
+type CompactEntry = [string, number, number, string];
 
 // --- Dateline regex ---
 // Matches: "PARIS —", "LONDON (Reuters) —", "TOKYO, March 13 —", "BERLIN – "
@@ -112,8 +117,14 @@ export function loadCoreGazetteer(): Promise<Map<string, GazetteerEntry[]>> {
         gazetteer = new Map();
         return gazetteer;
       }
-      const data = (await response.json()) as Record<string, GazetteerEntry[]>;
-      gazetteer = new Map(Object.entries(data));
+      const data = (await response.json()) as Record<string, CompactEntry[]>;
+      gazetteer = new Map();
+      for (const [key, entries] of Object.entries(data)) {
+        gazetteer.set(
+          key,
+          entries.map(([name, lat, lng, country]) => ({ name, lat, lng, country })),
+        );
+      }
     } catch {
       gazetteer = new Map();
     } finally {
@@ -129,44 +140,6 @@ export function loadCoreGazetteer(): Promise<Map<string, GazetteerEntry[]>> {
 // By the time processArticles runs (after API fetch), it should be ready.
 if (typeof window !== 'undefined') {
   loadCoreGazetteer();
-}
-
-/**
- * Load the extended gazetteer (async, from public/).
- * Merges into the existing gazetteer Map.
- */
-export async function loadExtendedGazetteer(): Promise<Map<string, GazetteerEntry[]>> {
-  if (!gazetteer) {
-    await loadCoreGazetteer();
-  }
-  const current = gazetteer!;
-
-  try {
-    const response = await fetch('/data/gazetteer-extended.json');
-    if (!response.ok) return current;
-
-    const data = (await response.json()) as Record<string, GazetteerEntry[]>;
-    for (const [key, entries] of Object.entries(data)) {
-      if (!current.has(key)) {
-        current.set(key, entries);
-      } else {
-        const existing = current.get(key)!;
-        const merged = [...existing];
-        for (const entry of entries) {
-          const isDuplicate = merged.some(
-            e => e.name === entry.name && e.country === entry.country
-          );
-          if (!isDuplicate) merged.push(entry);
-        }
-        merged.sort((a, b) => b.pop - a.pop);
-        current.set(key, merged);
-      }
-    }
-  } catch {
-    // Extended gazetteer fetch failed — continue with core only
-  }
-
-  return current;
 }
 
 /**
