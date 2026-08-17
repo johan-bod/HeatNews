@@ -99,7 +99,11 @@ export default function InvestigatePage() {
   useDocumentTitle(pageTitle);
   const coverageGap = useMemo(() => cluster ? analyzeCoverageGap(cluster) : null, [cluster]);
   const geoGap = useMemo(() => cluster ? analyzeGeographicGap(cluster) : null, [cluster]);
-  const perspective = useMemo(() => cluster ? analyzeEditorialPerspective(cluster.articles) : null, [cluster]);
+  // Pro-only feature — don't run the NLP pipeline for visitors who only see a lock icon
+  const perspective = useMemo(
+    () => (cluster && isPaid ? analyzeEditorialPerspective(cluster.articles) : null),
+    [cluster, isPaid],
+  );
 
   // ── Translation ────────────────────────────────────────────────────────────
   const mainTranslation = useArticleTranslation(article ?? { id: '', title: '', url: '', publishedAt: '', source: { name: '' }, language: 'en' });

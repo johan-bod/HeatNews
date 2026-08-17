@@ -3,7 +3,7 @@ import { fetchNewsDataArticles, convertNewsDataArticle } from './newsdata-api';
 import { inferArticleOrigins, loadCoreGazetteer } from '@/utils/geoInference';
 import { analyzeArticleHeat, heatLevelToColor } from '@/utils/topicClustering';
 import { indexArticleTopics } from '@/utils/topicIndexer';
-import { setCacheData, getCacheData, getCacheMetadata, getRotationIndex, setRotationIndex } from '@/utils/cache';
+import { setCacheData, getCacheData, getCacheMetadata } from '@/utils/cache';
 import { buildRefreshQueries, toSearchParams } from './sharedPool';
 import {
   incrementUsage,
@@ -99,8 +99,7 @@ async function fetchSharedPool(): Promise<{
     return result;
   }
 
-  const rotationIndex = getRotationIndex();
-  const { queries, nextIndex } = buildRefreshQueries(rotationIndex);
+  const queries = buildRefreshQueries();
 
   // Accumulate RAW articles per scale first, then run heat analysis once per
   // scale. Processing per-query (~10 articles at a time) meant the clustering
@@ -137,8 +136,6 @@ async function fetchSharedPool(): Promise<{
   for (const scale of Object.keys(raw) as ArticleScale[]) {
     result[scale] = await processArticles(raw[scale], scale);
   }
-
-  setRotationIndex(nextIndex);
 
   return result;
 }

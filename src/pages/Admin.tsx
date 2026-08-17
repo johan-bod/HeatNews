@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Shield, RefreshCw, Trash2, BarChart3, Database, Clock, TrendingUp, Zap, Users, AlertTriangle } from 'lucide-react';
 import { refreshNewsCache } from '@/services/cachedNews';
+import { buildRefreshQueries } from '@/services/sharedPool';
+import { getDailyUsage, DAILY_LIMIT } from '@/services/apiBudget';
 import { getCacheData, getCacheMetadata, clearExpiredCache } from '@/utils/cache';
 import { collection, getCountFromServer } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -283,32 +285,39 @@ export default function Admin() {
             <CardDescription>NewsData.io API consumption estimate</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="border border-slate-200 rounded-lg p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <Zap className="w-4 h-4 text-blue-500" />
-                  <h3 className="font-semibold text-sm">Per refresh</h3>
+            {(() => {
+              const perRefresh = buildRefreshQueries().length;
+              const usedToday = getDailyUsage();
+              const pctUsed = Math.min(100, Math.round((usedToday / DAILY_LIMIT) * 100));
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="border border-slate-200 rounded-lg p-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Zap className="w-4 h-4 text-blue-500" />
+                      <h3 className="font-semibold text-sm">Per refresh</h3>
+                    </div>
+                    <p className="text-2xl font-bold text-blue-600">{perRefresh} requests</p>
+                    <p className="text-xs text-slate-500 mt-1">shared-pool queries per cycle</p>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <TrendingUp className="w-4 h-4 text-slate-500" />
+                      <h3 className="font-semibold text-sm">Used today (this browser)</h3>
+                    </div>
+                    <p className="text-2xl font-bold text-slate-700">{usedToday} requests</p>
+                    <p className="text-xs text-slate-500 mt-1">up to ~{perRefresh * 6}/day at 6 auto-refreshes</p>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <TrendingUp className="w-4 h-4 text-green-500" />
+                      <h3 className="font-semibold text-sm">Free tier limit</h3>
+                    </div>
+                    <p className="text-2xl font-bold text-green-600">{DAILY_LIMIT} / day</p>
+                    <p className="text-xs text-slate-500 mt-1">{pctUsed}% used today</p>
+                  </div>
                 </div>
-                <p className="text-2xl font-bold text-blue-600">4 requests</p>
-                <p className="text-xs text-slate-500 mt-1">1 per region per cycle</p>
-              </div>
-              <div className="border border-slate-200 rounded-lg p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <TrendingUp className="w-4 h-4 text-slate-500" />
-                  <h3 className="font-semibold text-sm">Estimated daily</h3>
-                </div>
-                <p className="text-2xl font-bold text-slate-700">~24 requests</p>
-                <p className="text-xs text-slate-500 mt-1">6 auto-refreshes/day × 4 regions</p>
-              </div>
-              <div className="border border-slate-200 rounded-lg p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <TrendingUp className="w-4 h-4 text-green-500" />
-                  <h3 className="font-semibold text-sm">Free tier limit</h3>
-                </div>
-                <p className="text-2xl font-bold text-green-600">200 / day</p>
-                <p className="text-xs text-slate-500 mt-1">~88% headroom remaining</p>
-              </div>
-            </div>
+              );
+            })()}
           </CardContent>
         </Card>
       </div>

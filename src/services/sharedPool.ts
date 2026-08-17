@@ -1,34 +1,14 @@
 import type { NewsDataSearchParams } from './newsdata-api';
 import { ANCHOR_QUERIES, ROTATION_POOL, type QueryDefinition } from './queryDefinitions';
 
-// Pool is exactly 22 items — entire pool runs on every refresh (no rotation needed)
-const ROTATION_SLICE_SIZE = 22;
-
 /**
- * Slice `count` items from `arr` starting at `start`, wrapping around.
+ * Build the list of queries for one shared pool refresh: all anchors plus the
+ * whole rotation pool. (A rotation-index scheme existed here, but the slice
+ * size equaled the pool size, so it always returned the full pool — the
+ * index, its localStorage key, and the wrap-around slice were pure overhead.)
  */
-export function sliceWithWrap<T>(arr: readonly T[], start: number, count: number): T[] {
-  const len = arr.length;
-  const result: T[] = [];
-  for (let i = 0; i < count; i++) {
-    result.push(arr[(start + i) % len]);
-  }
-  return result;
-}
-
-/**
- * Build the list of queries for one shared pool refresh.
- * Returns 8 anchors + 22 rotation queries + the next rotation index.
- */
-export function buildRefreshQueries(rotationIndex: number): {
-  queries: QueryDefinition[];
-  nextIndex: number;
-} {
-  const rotationSlice = sliceWithWrap(ROTATION_POOL, rotationIndex, ROTATION_SLICE_SIZE);
-  return {
-    queries: [...ANCHOR_QUERIES, ...rotationSlice],
-    nextIndex: (rotationIndex + ROTATION_SLICE_SIZE) % ROTATION_POOL.length,
-  };
+export function buildRefreshQueries(): QueryDefinition[] {
+  return [...ANCHOR_QUERIES, ...ROTATION_POOL];
 }
 
 /**
