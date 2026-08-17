@@ -3,21 +3,21 @@ import { describe, it, expect } from 'vitest';
 import { buildStoryShareUrl, getStoryIdFromSearch } from '@/utils/shareStory';
 
 describe('buildStoryShareUrl', () => {
-  it('builds an /app?story= link on the given origin', () => {
+  it('builds an /s/<id> share-page link on the given origin', () => {
     expect(buildStoryShareUrl('abc123', 'https://heatnews.app')).toBe(
-      'https://heatnews.app/app?story=abc123',
+      'https://heatnews.app/s/abc123',
     );
   });
 
   it('URL-encodes ids with special characters', () => {
     expect(buildStoryShareUrl('id with spaces&=', 'https://x.test')).toBe(
-      'https://x.test/app?story=id%20with%20spaces%26%3D',
+      'https://x.test/s/id%20with%20spaces%26%3D',
     );
   });
 
   it('defaults to window.location.origin', () => {
     const url = buildStoryShareUrl('abc');
-    expect(url).toBe(`${window.location.origin}/app?story=abc`);
+    expect(url).toBe(`${window.location.origin}/s/abc`);
   });
 });
 

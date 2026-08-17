@@ -4,18 +4,8 @@ import { resolveCredibility } from '@/utils/credibilityService';
 
 const BASE_URL = '/api/news';
 
-export interface NewsDataSearchParams {
-  query?: string;
-  country?: string | string[];
-  category?: string | string[];
-  language?: string | string[];
-  size?: number;
-  page?: string;
-  domain?: string;
-  domainurl?: string;
-  prioritydomain?: 'top' | 'medium' | 'low';
-  excludedomain?: string;
-}
+export type { NewsDataSearchParams } from './sharedPool';
+import type { NewsDataSearchParams } from './sharedPool';
 
 export async function fetchNewsDataArticles(
   params: NewsDataSearchParams = {}

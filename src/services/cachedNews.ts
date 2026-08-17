@@ -1,4 +1,4 @@
-import type { NewsArticle } from '@/types/news';
+import type { NewsArticle, NewsDataArticle } from '@/types/news';
 import { fetchNewsDataArticles, convertNewsDataArticle } from './newsdata-api';
 import { inferArticleOrigins, loadCoreGazetteer } from '@/utils/geoInference';
 import { analyzeArticleHeat, heatLevelToColor } from '@/utils/topicClustering';
@@ -78,8 +78,14 @@ async function processArticles(articles: NewsArticle[], scale: ArticleScale): Pr
 }
 
 /**
- * Execute shared pool queries, respecting budget.
- * Fetches in batches to avoid overwhelming the API.
+ * Fetch the shared pool.
+ *
+ * Preferred path: one request to /api/pool — the server cron ran the whole
+ * query sweep already and the result is CDN-cached, so the NewsData budget
+ * no longer scales with visitor count and first load is a single download.
+ *
+ * Fallback path (pool not populated yet / endpoint unavailable): the legacy
+ * client-side sweep of every query, budget-gated as before.
  */
 async function fetchSharedPool(): Promise<{
   local: NewsArticle[];
@@ -94,6 +100,30 @@ async function fetchSharedPool(): Promise<{
     international: [] as NewsArticle[],
   };
 
+  // ── Preferred: server-refreshed pool ──────────────────────────────────────
+  try {
+    const res = await fetch('/api/pool');
+    if (res.ok) {
+      const pool = (await res.json()) as {
+        updatedAt: number;
+        results: Record<ArticleScale, NewsDataArticle[]>;
+      };
+      const rawTotal = Object.values(pool.results ?? {}).reduce((s, r) => s + (r?.length ?? 0), 0);
+      if (rawTotal > 0) {
+        for (const scale of Object.keys(result) as ArticleScale[]) {
+          const converted = (pool.results[scale] ?? [])
+            .map(convertNewsDataArticle)
+            .filter((a): a is NewsArticle => a !== null);
+          result[scale] = await processArticles(converted, scale);
+        }
+        return result;
+      }
+    }
+  } catch {
+    // fall through to the legacy sweep
+  }
+
+  // ── Fallback: legacy client-side sweep ────────────────────────────────────
   if (!canMakeRequest(SHARED_POOL_BUDGET)) {
     console.warn('API budget insufficient for shared pool refresh');
     return result;

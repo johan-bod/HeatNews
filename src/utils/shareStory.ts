@@ -1,12 +1,13 @@
 import { toast } from '@/components/ui/sonner';
 
 /**
- * Build a public deep link to a story on the live globe.
- * /app is viewable without auth (demo mode), so recipients always land
- * on the globe with the story popup open — no sign-in wall.
+ * Build a public deep link to a story.
+ * /s/<id> is a server-rendered share page: crawlers get story-specific
+ * og: metadata, browsers are redirected to the live globe with the story
+ * popup open (/app?story=<id>) — no sign-in wall.
  */
 export function buildStoryShareUrl(articleId: string, origin: string = window.location.origin): string {
-  return `${origin}/app?story=${encodeURIComponent(articleId)}`;
+  return `${origin}/s/${encodeURIComponent(articleId)}`;
 }
 
 /** Extract the ?story= deep-link id from a location.search string. */

@@ -1,5 +1,19 @@
-import type { NewsDataSearchParams } from './newsdata-api';
 import { ANCHOR_QUERIES, ROTATION_POOL, type QueryDefinition } from './queryDefinitions';
+
+// Defined here (not in newsdata-api) so this module stays dependency-free:
+// api/pool-refresh.ts imports it server-side, where `@/` aliases don't exist.
+export interface NewsDataSearchParams {
+  query?: string;
+  country?: string | string[];
+  category?: string | string[];
+  language?: string | string[];
+  size?: number;
+  page?: string;
+  domain?: string;
+  domainurl?: string;
+  prioritydomain?: 'top' | 'medium' | 'low';
+  excludedomain?: string;
+}
 
 /**
  * Build the list of queries for one shared pool refresh: all anchors plus the
