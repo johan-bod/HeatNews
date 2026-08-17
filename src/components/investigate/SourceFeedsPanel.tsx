@@ -388,7 +388,7 @@ export default function SourceFeedsPanel({ canAddFeed = true, isPaid = false }: 
           </summary>
           <div className="mt-2 space-y-2">
             <p className="text-[10px] text-ivory-200/25">
-              By default HeatNews uses the public rsshub.app instance. For serious monitoring,
+              By default HeatStory uses the public rsshub.app instance. For serious monitoring,
               self-host your own instance to avoid rate limits.
             </p>
             <div className="flex gap-2">
