@@ -7,8 +7,6 @@ import { Badge } from '@/components/ui/badge';
 import { Shield, RefreshCw, Trash2, BarChart3, Database, Clock, TrendingUp, Zap, Users, AlertTriangle } from 'lucide-react';
 import { refreshNewsCache } from '@/services/cachedNews';
 import { getCacheData, getCacheMetadata, clearExpiredCache } from '@/utils/cache';
-import { collection, getCountFromServer } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 import { toast } from 'sonner';
 import type { NewsArticle } from '@/types/news';
 
@@ -78,13 +76,18 @@ export default function Admin() {
 
   useEffect(() => {
     refreshMeta();
-    // Fetch Firestore user count
-    if (db) {
-      getCountFromServer(collection(db, 'users'))
-        .then(snap => setUserCount(snap.data().count))
+    // Fetch user count via server-side admin endpoint (client SDK can't
+    // run an unfiltered collection count under our owner-scoped Firestore rules)
+    if (user) {
+      user.getIdToken()
+        .then(token => fetch('/api/admin-user-count', {
+          headers: { Authorization: `Bearer ${token}` },
+        }))
+        .then(res => res.ok ? res.json() : Promise.reject(res))
+        .then(data => setUserCount(data.count))
         .catch(() => setUserCount(null));
     }
-  }, []);
+  }, [user]);
 
   const handleRefreshCache = async () => {
     try {

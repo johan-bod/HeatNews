@@ -135,7 +135,7 @@ export default function InvestigateDashboard() {
 
   // Sort + filter
   const displayed = useMemo(() => {
-    let list = gapOnly
+    const list = gapOnly
       ? enriched.filter(e => e.coverageGap.hasGap || e.hasGeoGap)
       : [...enriched];
 

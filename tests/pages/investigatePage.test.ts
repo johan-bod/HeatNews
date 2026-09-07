@@ -2,9 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import { groupByTier } from '@/pages/InvestigatePage';
 import type { ClusterArticleItem } from '@/components/globe/credibilityHelpers';
+import type { CredibilityTier } from '@/data/media-types';
 import type { NewsArticle } from '@/types/news';
 
-function makeItem(id: string, tier: string): ClusterArticleItem {
+function makeItem(id: string, tier: CredibilityTier): ClusterArticleItem {
   return {
     article: {
       id,
@@ -13,7 +14,7 @@ function makeItem(id: string, tier: string): ClusterArticleItem {
       publishedAt: new Date().toISOString(),
       source: { name: `Source ${id}`, url: `https://source${id}.com` },
     } as NewsArticle,
-    tier: tier as any,
+    tier,
     tierLabel: tier,
     tierColor: `text-${tier}`,
   };
