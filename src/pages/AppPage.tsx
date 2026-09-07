@@ -126,6 +126,14 @@ const Index = () => {
 
   const globeViewRef = useRef<GlobeViewHandle>(null);
 
+  const handleFlyToReady = useCallback((
+    fn: (lat: number, lng: number, alt?: number) => void,
+    fnResults?: (articles: NewsArticle[]) => void,
+  ) => {
+    setGlobeFlyTo(() => fn);
+    if (fnResults) setGlobeFlyToResults(() => fnResults);
+  }, []);
+
   const handleArticleFocus = useCallback((article: NewsArticle) => {
     globeViewRef.current?.focusArticle(article);
   }, []);
@@ -415,10 +423,7 @@ const Index = () => {
               ref={globeViewRef}
               articles={allArticles}
               clusters={clusters}
-              onFlyToReady={(fn, fnResults) => {
-                setGlobeFlyTo(() => fn);
-                if (fnResults) setGlobeFlyToResults(() => fnResults);
-              }}
+              onFlyToReady={handleFlyToReady}
               preferenceLocations={preferences.locations}
               searchResultIds={searchResultIds}
               selectedScale={selectedScale}
